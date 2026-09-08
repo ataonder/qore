@@ -3,7 +3,7 @@ import pytest
 
 from qore import Qubit
 from qore import QuantumState
-from qore import X, H
+from qore import X, H, CNOT, CZ, SWAP
 
 
 def test_initial_state():
@@ -214,3 +214,161 @@ def test_apply_gate_invalid_qubit_type():
 
     with pytest.raises(TypeError):
         state.apply_gate(H, qubit=0.5)
+
+def test_apply_cnot():
+    state = QuantumState(2)
+
+    state.apply_gate(H, qubit=0)
+    state.apply_gate(CNOT, qubits=(0, 1))
+
+    np.testing.assert_allclose(
+        state.state,
+        [
+            1 / np.sqrt(2),
+            0,
+            0,
+            1 / np.sqrt(2),
+        ]
+    )
+
+
+def test_apply_cnot_to_basis_state():
+    state = QuantumState(2)
+
+    state.set_state([0, 0, 1, 0])
+    state.apply_gate(CNOT, qubits=(0, 1))
+
+    np.testing.assert_allclose(
+        state.state,
+        [0, 0, 0, 1]
+    )
+
+
+def test_apply_cz():
+    state = QuantumState(2)
+
+    state.set_state([0, 0, 0, 1])
+    state.apply_gate(CZ, qubits=(0, 1))
+
+    np.testing.assert_allclose(
+        state.state,
+        [0, 0, 0, -1]
+    )
+
+
+def test_apply_swap():
+    state = QuantumState(2)
+
+    state.set_state([0, 1, 0, 0])
+    state.apply_gate(SWAP, qubits=(0, 1))
+
+    np.testing.assert_allclose(
+        state.state,
+        [0, 0, 1, 0]
+    )
+
+
+def test_apply_gate_wrong_qubit_count():
+    state = QuantumState(2)
+
+    with pytest.raises(ValueError):
+        state.apply_gate(CNOT, qubits=(0,))
+
+
+def test_apply_gate_duplicate_qubits():
+    state = QuantumState(2)
+
+    with pytest.raises(ValueError):
+        state.apply_gate(CNOT, qubits=(0, 0))
+
+
+def test_apply_gate_out_of_range_multi_qubit():
+    state = QuantumState(2)
+
+    with pytest.raises(IndexError):
+        state.apply_gate(CNOT, qubits=(0, 2))
+
+
+def test_apply_gate_invalid_qubits_type():
+    state = QuantumState(2)
+
+    with pytest.raises(TypeError):
+        state.apply_gate(CNOT, qubits=[0, 1])
+
+
+def test_apply_cnot_reversed_qubits():
+    state = QuantumState(2)
+
+    state.set_state([0, 1, 0, 0])
+    state.apply_gate(CNOT, qubits=(1, 0))
+
+    np.testing.assert_allclose(
+        state.state,
+        [0, 0, 0, 1]
+    )
+
+
+def test_measure_basis_state():
+    state = QuantumState(2)
+
+    state.set_state([0, 0, 1, 0])
+
+    result = state.measure()
+
+    assert result == 2
+
+    np.testing.assert_allclose(
+        state.state,
+        [0, 0, 1, 0]
+    )
+
+
+def test_measure_collapses_state():
+    state = QuantumState(2)
+
+    state.set_state([
+        1 / np.sqrt(2),
+        0,
+        0,
+        1 / np.sqrt(2),
+    ])
+
+    result = state.measure()
+
+    assert result in {0, 3}
+
+    expected = np.zeros(4, dtype=np.complex128)
+    expected[result] = 1.0
+
+    np.testing.assert_allclose(
+        state.state,
+        expected
+    )
+
+
+def test_measure_returns_valid_basis_state():
+    state = QuantumState(3)
+
+    result = state.measure()
+
+    assert 0 <= result < 8
+
+    assert np.isclose(
+        np.sum(np.abs(state.state) ** 2),
+        1.0
+    )
+
+
+def test_measure_collapsed_state_is_deterministic():
+    state = QuantumState(3)
+
+    state.set_state([0, 0, 0, 0, 0, 0, 0, 1])
+
+    result = state.measure()
+
+    assert result == 7
+
+    np.testing.assert_allclose(
+        state.state,
+        [0, 0, 0, 0, 0, 0, 0, 1]
+    )

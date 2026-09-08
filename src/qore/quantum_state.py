@@ -68,34 +68,100 @@ class QuantumState:
     def probabilities(self) -> np.ndarray:
         return np.abs(self.state) ** 2
 
-    def apply_gate(self, gate: Gate, qubit: int = 0) -> None:
+    def apply_gate(self, gate: Gate, qubit: int = 0, qubits: tuple[int, ...] | None = None) -> None:
         if not isinstance(gate, Gate):
             raise TypeError("Gate must be a Gate instance.")
 
-        if gate.num_qubits != 1:
+        if qubits is None:
+            qubits = (qubit,)
+
+        if not isinstance(qubits, tuple):
+            raise TypeError("Qubits must be provided at tuple.")
+
+        if len(qubits) != gate.num_qubits:
             raise ValueError(
-                "QuantumState.apply_gate currently supports"
-                "single-qubit gates only."
+                f"Gate acts on {gate.num_qubits} qubits, "
+                f"but {len(qubits)} qubits were provided."
             )
 
-        if not isinstance(qubit, int):
-            raise TypeError("Qubit index must be an integer.")
+        for index in qubits:
+            if not isinstance(index, int):
+                raise TypeError("Qubit indices must be integer.")
 
-        if qubit < 0 or qubit >= self.num_qubits:
-            raise IndexError(
-                f"Qubit index must be between 0 and {self.num_qubits - 1}."
+            if index < 0 or index >= self.num_qubits:
+                raise IndexError(
+                    f"Qubit index must be between 0 and"
+                    f"{self.num_qubits - 1}."
+                )
+
+        if len(set(qubits)) != len(qubits):
+            raise ValueError("Qubit indices must be unique.")
+
+        if gate.num_qubits == 1:
+            stride = 2 ** (self.num_qubits - qubits[0] - 1)
+            step = stride * 2
+
+            for start in range(0, len(self.state), step):
+                for offset in range(stride):
+                    i = start + offset
+                    j = i + stride
+
+                    pair = self.state[[i, j]]
+                    self.state[[i, j]] = gate.matrix @ pair
+
+            return
+
+        self._apply_multi_qubit_gate(gate, qubits)
+
+    def _apply_multi_qubit_gate(self, gate: Gate, qubits: tuple[int, ...]) -> None:
+        num_gate_qubits = gate.num_qubits
+        dimension = 2 ** num_gate_qubits
+
+        positions = [
+            self.num_qubits - 1 - qubit
+            for qubit in qubits
+        ]
+
+        selected_mask = 0
+
+        for position in positions:
+            selected_mask |= 1 << position
+
+        for base_index in range(len(self.state)):
+            # Process each combination only once.
+            if base_index & selected_mask:
+                continue
+
+            indices = []
+
+            for gate_index in range(dimension):
+                state_index = base_index
+
+                for gate_qubit, position in enumerate(positions):
+                    bit = (
+                        gate_index
+                        >> (num_gate_qubits - gate_qubit - 1)
+                    ) & 1
+
+                    state_index |= bit << position
+
+                indices.append(state_index)
+
+            vector = self.state[indices]
+            self.state[indices] = gate.matrix @ vector
+
+    def measure(self) -> int:
+        result = int(
+            np.random.choice(
+                len(self.state),
+                p=self.probabilities
             )
+        )
 
-        stride = 2 ** (self.num_qubits - qubit - 1)
-        step = stride * 2
+        self.state = np.zeros_like(self.state)
+        self.state[result] = 1.0
 
-        for start in range(0, len(self.state), step):
-            for offset in range(stride):
-                i = start + offset
-                j = i + stride
-
-                pair = self.state[[i, j]]
-                self.state[[i, j]] = gate.matrix @ pair
+        return result
 
     def __repr__(self) -> str:
         return (

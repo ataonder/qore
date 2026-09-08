@@ -1,7 +1,7 @@
 import numpy as np
 
 from qore import Qubit
-from qore import H, S, T, X, Y, Z, RX, RY, RZ
+from qore import H, S, T, X, Y, Z, RX, RY, RZ, CNOT, CZ, SWAP
 
 
 
@@ -181,3 +181,15 @@ def test_rz_gate_zero_is_identity():
         gate.matrix,
         np.eye(2)
     )
+
+
+def test_cnot():
+    assert CNOT.num_qubits == 2
+
+
+def test_cz():
+    assert CZ.num_qubits == 2
+
+
+def test_swap():
+    assert SWAP.num_qubits == 2

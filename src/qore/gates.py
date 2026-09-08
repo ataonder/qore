@@ -79,3 +79,33 @@ def RZ(theta: float) -> Gate:
     ])
 
     return Gate("RZ", matrix=matrix)
+
+CNOT = Gate(
+    "CNOT",
+    np.array([
+        [1, 0, 0, 0],
+        [0, 1, 0, 0],
+        [0, 0, 0, 1],
+        [0, 0, 1, 0],
+    ])
+)
+
+CZ = Gate(
+    "CZ",
+    np.array([
+        [1, 0, 0, 0],
+        [0, 1, 0, 0],
+        [0, 0, 1, 0],
+        [0, 0, 0, -1]
+    ])
+)
+
+SWAP = Gate(
+    "SWAP",
+    np.array([
+        [1, 0, 0, 0],
+        [0, 0, 1, 0],
+        [0, 1, 0, 0],
+        [0, 0, 0, 1]
+    ])
+)
