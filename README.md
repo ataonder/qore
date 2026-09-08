@@ -67,7 +67,7 @@ Before opening a pull request:
 
 For larger changes, please open an issue first to discuss the proposed approach.
 
-See [CONTRIBUTING.md] for more details.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for more details.
 
 ## License
-Qore is licensed under the *MIT License*. See [LICENSE] for more details.
+Qore is licensed under the *MIT License*. See [LICENSE](LICENSE) for more details.
