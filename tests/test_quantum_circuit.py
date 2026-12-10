@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from qore import CCX, CNOT, CZ, H, SWAP, X, Gate, QuantumCircuit, QuantumState
+from qore import CCX, CNOT, CZ, H, S, SWAP, X, Gate, QuantumCircuit, QuantumState
 
 
 def test_empty_circuit_returns_zero_state():
@@ -32,6 +32,35 @@ def test_circuit_preserves_multi_qubit_target_order():
     circuit.add_gate(CNOT, qubits=(1, 0))
 
     np.testing.assert_array_equal(circuit.run().state, [0, 0, 0, 1])
+
+
+def test_inverse_reverses_order_and_conjugates_phase():
+    circuit = QuantumCircuit(2)
+    circuit.add_gate(S)
+    circuit.add_gate(H)
+    circuit.add_gate(CNOT, qubits=(0, 1))
+
+    inverted = circuit.inverse()
+
+    np.testing.assert_allclose(inverted.run().state, np.array([1, 0, -1j, 0]) / np.sqrt(2))
+    np.testing.assert_allclose(circuit.run().state, np.array([1, 0, 0, 1]) / np.sqrt(2))
+
+
+def test_inverse_preserves_control_and_target_order():
+    circuit = QuantumCircuit(2)
+    circuit.add_gate(CNOT, qubits=(1, 0))
+    circuit.add_gate(X, qubit=1)
+
+    np.testing.assert_array_equal(circuit.inverse().run().state, [0, 0, 0, 1])
+
+
+def test_inverse_of_empty_circuit_is_a_new_empty_circuit():
+    circuit = QuantumCircuit(2)
+
+    inverted = circuit.inverse()
+
+    assert inverted is not circuit
+    np.testing.assert_array_equal(inverted.run().state, [1, 0, 0, 0])
 
 
 @pytest.mark.parametrize("num_qubits", [0, -1, 1.5])

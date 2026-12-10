@@ -79,6 +79,8 @@ Use `circuit.draw()` to get the diagram as a string. Gates are drawn left to rig
 
 Pass `qubits` to measure a subset. Select at least one qubit and provide distinct, zero-based indices. The bits follow the order you pass, so `qubits=(2, 0)` puts `q2` on the left and `q0` on the right. The probabilities of unselected qubits are summed out.
 
+`circuit.inverse()` returns a new circuit that applies the adjoint of each gate in reverse order. For example, the inverse of an `RX(theta)` operation applies the same rotation as `RX(-theta)`.
+
 Run `python -m examples.bell` to sample a Bell state or `python -m examples.deutsch_jozsa` to compare the counts for constant and balanced functions.
 
 Two examples compare probabilities derived from gate operations with simulator probabilities and sample counts:

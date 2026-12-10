@@ -32,6 +32,17 @@ class QuantumCircuit:
             state.apply_gate(gate, qubits=qubits)
         return state
 
+    def inverse(self) -> "QuantumCircuit":
+        """Return a circuit with the adjoint gates applied in reverse order."""
+        inverted = QuantumCircuit(self.num_qubits)
+        for gate, qubits in reversed(self._operations):
+            adjoint = gate.matrix.conj().T
+            inverse_gate = gate
+            if not np.array_equal(adjoint, gate.matrix):
+                inverse_gate = Gate(f"{gate.name}^dagger", adjoint)
+            inverted.add_gate(inverse_gate, qubits=qubits)
+        return inverted
+
     def sample(
         self, shots: int = 1000, *, qubits: Sequence[int] | None = None
     ) -> dict[str, int]:
