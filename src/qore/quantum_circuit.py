@@ -1,6 +1,7 @@
 import numpy as np
 
 from .gate import Gate
+from .gates import CNOT, CZ, SWAP
 from .quantum_state import QuantumState, _validate_gate_targets, _validate_num_qubits
 
 
@@ -41,3 +42,45 @@ class QuantumCircuit:
             for index, count in enumerate(counts)
             if count
         }
+
+    def draw(self) -> str:
+        """Return an ASCII diagram with qubit 0 on top and time running right."""
+        has_global_gates = any(not qubits for _, qubits in self._operations)
+        label_width = max(len(f"q{self.num_qubits - 1}:"), 7 if has_global_gates else 0)
+        wires = [[f"q{index}:".ljust(label_width) + " -"] for index in range(self.num_qubits)]
+        gaps = [[" " * (label_width + 2)] for _ in range(self.num_qubits - 1)]
+        global_row = ["global:".ljust(label_width) + "  "]
+
+        for gate, qubits in self._operations:
+            name = ascii(str(gate.name))[1:-1]
+            if gate is CNOT:
+                labels = ("@", "[X]")
+            elif gate is CZ:
+                labels = ("@", "[Z]")
+            elif gate is SWAP:
+                labels = ("x", "x")
+            elif len(qubits) > 1:
+                labels = tuple(f"[{name}:{index}]" for index in range(len(qubits)))
+            else:
+                labels = (f"[{name}]",)
+
+            width = max(map(len, labels)) // 2 * 2 + 3
+            targets = dict(zip(qubits, labels))
+            first = min(qubits, default=-1)
+            last = max(qubits, default=-1)
+            for index, wire in enumerate(wires):
+                crossing = "|" if first < index < last else ""
+                wire.append(targets.get(index, crossing).center(width, "-"))
+            for index, gap in enumerate(gaps):
+                gap.append("|".center(width) if first <= index < last else " " * width)
+            global_row.append(labels[0].center(width) if not qubits else " " * width)
+
+        rows = ["".join(global_row).rstrip()] if has_global_gates else []
+        for wire, gap in zip(wires, [*gaps, []], strict=True):
+            rows.append("".join(wire))
+            if gap:
+                rows.append("".join(gap).rstrip())
+        return "\n".join(rows)
+
+    def __str__(self) -> str:
+        return self.draw()

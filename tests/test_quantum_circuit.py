@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from qore import CNOT, H, X, QuantumCircuit, QuantumState
+from qore import CNOT, CZ, H, SWAP, X, Gate, QuantumCircuit, QuantumState
 
 
 def test_empty_circuit_returns_zero_state():
@@ -86,3 +86,39 @@ def test_sample_counts_bell_outcomes_without_collapsing_circuit():
 def test_sample_rejects_invalid_shot_counts(shots):
     with pytest.raises(ValueError, match="positive integer"):
         QuantumCircuit(1).sample(shots)
+
+
+def test_draw_empty_circuit():
+    assert QuantumCircuit(2).draw() == "q0: -\n\nq1: -"
+
+
+def test_draw_shows_gate_order_and_reversed_non_adjacent_control(capsys):
+    circuit = QuantumCircuit(3)
+    circuit.add_gate(H)
+    circuit.add_gate(CNOT, qubits=(2, 0))
+    circuit.add_gate(CZ, qubits=(0, 1))
+    circuit.add_gate(SWAP, qubits=(1, 2))
+
+    expected = "\n".join([
+        "q0: --[H]--[X]---@-----",
+        "            |    |",
+        "q1: --------|---[Z]--x-",
+        "            |        |",
+        "q2: --------@--------x-",
+    ])
+    assert circuit.draw() == expected
+    print(circuit)
+    assert capsys.readouterr().out == expected + "\n"
+
+
+def test_draw_labels_custom_operands_and_global_gate():
+    circuit = QuantumCircuit(3)
+    circuit.add_gate(Gate("G", np.eye(8)), qubits=(2, 0, 1))
+    circuit.add_gate(Gate("φ", [[1j]]), qubits=())
+
+    global_row, first, _, second, _, third = circuit.draw().splitlines()
+    assert global_row.startswith("global:")
+    assert r"[\u03c6]" in global_row
+    assert "[G:1]" in first
+    assert "[G:2]" in second
+    assert "[G:0]" in third
