@@ -1,3 +1,5 @@
+from collections.abc import Sequence
+
 import numpy as np
 
 from .gate import Gate
@@ -30,15 +32,40 @@ class QuantumCircuit:
             state.apply_gate(gate, qubits=qubits)
         return state
 
-    def sample(self, shots: int = 1000) -> dict[str, int]:
-        """Count independent measurements of the final state as bitstrings."""
+    def sample(
+        self, shots: int = 1000, *, qubits: Sequence[int] | None = None
+    ) -> dict[str, int]:
+        """Count measurements with bits ordered as in qubits, or measure all qubits."""
         if isinstance(shots, bool) or not isinstance(shots, (int, np.integer)) or shots < 1:
             raise ValueError("Number of shots must be a positive integer.")
 
+        width = self.num_qubits
+        if qubits is not None:
+            if not isinstance(qubits, Sequence) or isinstance(qubits, (str, bytes, bytearray)):
+                raise TypeError("Measured qubits must be a sequence of indices.")
+            qubits = tuple(qubits)
+            if not qubits:
+                raise ValueError("Select at least one qubit to measure.")
+            for index in qubits:
+                if isinstance(index, bool) or not isinstance(index, (int, np.integer)):
+                    raise TypeError("Qubit indices must be integers.")
+                if not 0 <= index < self.num_qubits:
+                    raise IndexError(f"Qubit index must be between 0 and {self.num_qubits - 1}.")
+            if len(set(qubits)) != len(qubits):
+                raise ValueError("Qubit indices must be unique.")
+            width = len(qubits)
+
         probabilities = self.run().probabilities
+        if qubits is not None:
+            # Each tensor axis represents the corresponding qubit, starting with q0.
+            unmeasured = tuple(index for index in range(self.num_qubits) if index not in qubits)
+            tensor = probabilities.reshape((2,) * self.num_qubits)
+            ordered = tensor.transpose(qubits + unmeasured)
+            probabilities = ordered.sum(axis=tuple(range(width, self.num_qubits))).ravel()
+
         counts = np.random.multinomial(shots, probabilities / probabilities.sum())
         return {
-            format(index, f"0{self.num_qubits}b"): int(count)
+            format(index, f"0{width}b"): int(count)
             for index, count in enumerate(counts)
             if count
         }

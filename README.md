@@ -70,11 +70,14 @@ print(circuit)  # ASCII gate diagram
 state = circuit.run()
 print(format(state.measure(), "02b"))  # 00 or 11
 print(circuit.sample(shots=1000))      # e.g. {'00': 498, '11': 502}
+print(circuit.sample(shots=1000, qubits=(0,)))  # e.g. {'0': 503, '1': 497}
 ```
 
 Use `circuit.draw()` to get the diagram as a string. Gates are drawn left to right, with qubit `0` on top. `@` marks the control of a `CNOT` or `CZ`, and `x` marks either end of a `SWAP`. Other multi-qubit gates use numbered labels such as `[G:0]` to show their operand order.
 
-`sample()` simulates the circuit once and draws independent measurements from the final probabilities. It returns counts for observed bitstrings, with one bit per qubit and qubit `0` on the left. `shots` defaults to `1000` and must be a positive integer.
+`sample()` simulates the circuit once and draws independent measurements from the final probabilities. By default it measures every qubit and returns counts for observed bitstrings with qubit `0` on the left. `shots` defaults to `1000` and must be a positive integer.
+
+Pass `qubits` to measure a subset. Select at least one qubit and provide distinct, zero-based indices. The bits follow the order you pass, so `qubits=(2, 0)` puts `q2` on the left and `q0` on the right. The probabilities of unselected qubits are summed out.
 
 Run `python -m examples.bell` to sample a Bell state or `python -m examples.deutsch_jozsa` to compare the counts for constant and balanced functions.
 

@@ -88,6 +88,49 @@ def test_sample_rejects_invalid_shot_counts(shots):
         QuantumCircuit(1).sample(shots)
 
 
+def test_sample_marginalizes_bell_probabilities(monkeypatch):
+    circuit = QuantumCircuit(2)
+    circuit.add_gate(H, qubit=0)
+    circuit.add_gate(CNOT, qubits=(0, 1))
+
+    def multinomial(shots, probabilities):
+        assert shots == 10
+        np.testing.assert_allclose(probabilities, [0.5, 0.5])
+        return np.array([4, 6])
+
+    monkeypatch.setattr(np.random, "multinomial", multinomial)
+    assert circuit.sample(shots=10, qubits=(0,)) == {"0": 4, "1": 6}
+    assert circuit.sample(shots=10, qubits=(1,)) == {"0": 4, "1": 6}
+
+
+def test_sample_uses_requested_qubit_order():
+    circuit = QuantumCircuit(3)
+    circuit.add_gate(X, qubit=0)
+    circuit.add_gate(H, qubit=1)
+
+    assert circuit.sample(shots=5, qubits=[2, 0]) == {"01": 5}
+    assert circuit.sample(shots=5, qubits=(0, 2)) == {"10": 5}
+    assert circuit.sample(shots=5, qubits=(2, 1, 0)).keys() <= {"001", "011"}
+
+
+@pytest.mark.parametrize(
+    ("qubits", "error"),
+    [
+        ((), ValueError),
+        ((0, 0), ValueError),
+        ((-1,), IndexError),
+        ((2,), IndexError),
+        ((True,), TypeError),
+        ((0.5,), TypeError),
+        ("0", TypeError),
+        (0, TypeError),
+    ],
+)
+def test_sample_rejects_invalid_qubit_selections(qubits, error):
+    with pytest.raises(error):
+        QuantumCircuit(2).sample(qubits=qubits)
+
+
 def test_draw_empty_circuit():
     assert QuantumCircuit(2).draw() == "q0: -\n\nq1: -"
 
