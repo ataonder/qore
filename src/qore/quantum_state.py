@@ -3,11 +3,41 @@ import numpy as np
 from .qubit import Qubit
 from .gate import Gate
 
+
+def _validate_num_qubits(num_qubits: int) -> None:
+    if not isinstance(num_qubits, int) or num_qubits < 1:
+        raise ValueError("Number of qubits must be a positive integer.")
+
+
+def _validate_gate_targets(
+    gate: Gate, qubits: tuple[int, ...], num_qubits: int
+) -> None:
+    if not isinstance(gate, Gate):
+        raise TypeError("Gate must be a Gate instance.")
+
+    if not isinstance(qubits, tuple):
+        raise TypeError("Qubits must be provided at tuple.")
+
+    if len(qubits) != gate.num_qubits:
+        raise ValueError(
+            f"Gate acts on {gate.num_qubits} qubits, "
+            f"but {len(qubits)} qubits were provided."
+        )
+
+    for index in qubits:
+        if not isinstance(index, int):
+            raise TypeError("Qubit indices must be integer.")
+
+        if index < 0 or index >= num_qubits:
+            raise IndexError(f"Qubit index must be between 0 and {num_qubits - 1}.")
+
+    if len(set(qubits)) != len(qubits):
+        raise ValueError("Qubit indices must be unique.")
+
+
 class QuantumState:
     def __init__(self, num_qubits: int, state=None) -> None:
-
-        if not isinstance(num_qubits, int) or num_qubits < 1:
-            raise ValueError("Number of qubits must be a positive integer.")
+        _validate_num_qubits(num_qubits)
 
         self.num_qubits = num_qubits
         dimension = 2 ** num_qubits
@@ -69,33 +99,10 @@ class QuantumState:
         return np.abs(self.state) ** 2
 
     def apply_gate(self, gate: Gate, qubit: int = 0, qubits: tuple[int, ...] | None = None) -> None:
-        if not isinstance(gate, Gate):
-            raise TypeError("Gate must be a Gate instance.")
-
         if qubits is None:
             qubits = (qubit,)
 
-        if not isinstance(qubits, tuple):
-            raise TypeError("Qubits must be provided at tuple.")
-
-        if len(qubits) != gate.num_qubits:
-            raise ValueError(
-                f"Gate acts on {gate.num_qubits} qubits, "
-                f"but {len(qubits)} qubits were provided."
-            )
-
-        for index in qubits:
-            if not isinstance(index, int):
-                raise TypeError("Qubit indices must be integer.")
-
-            if index < 0 or index >= self.num_qubits:
-                raise IndexError(
-                    f"Qubit index must be between 0 and"
-                    f"{self.num_qubits - 1}."
-                )
-
-        if len(set(qubits)) != len(qubits):
-            raise ValueError("Qubit indices must be unique.")
+        _validate_gate_targets(gate, qubits, self.num_qubits)
 
         if gate.num_qubits == 1:
             stride = 2 ** (self.num_qubits - qubits[0] - 1)

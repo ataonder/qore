@@ -1,24 +1,49 @@
-from qore import QuantumState
-from qore import H, CNOT
+from qore import CNOT, H, X, QuantumCircuit, QuantumState
 
 
-state = QuantumState(2)
+def with_quantum_state(balanced: bool = True) -> QuantumState:
+    state = QuantumState(2)
+    state.set_state([0, 1, 0, 0])  # Prepare |01>.
 
-state.set_state([0, 1, 0, 0])
+    state.apply_gate(H, qubit=0)
+    state.apply_gate(H, qubit=1)
+    # The oracle for f(x) = 0 is the identity. For f(x) = x, apply CNOT.
+    if balanced:
+        state.apply_gate(CNOT, qubits=(0, 1))
+    state.apply_gate(H, qubit=0)
 
-state.apply_gate(H, qubit=0)
-state.apply_gate(H, qubit=1)
+    return state
 
-state.apply_gate(CNOT, qubits=(0, 1))
-state.apply_gate(H, qubit=0)
 
-result = state.measure()
+def with_quantum_circuit(balanced: bool = True) -> QuantumState:
+    circuit = QuantumCircuit(2)
+    circuit.add_gate(X, qubit=1)  # Prepare |01> from |00>.
 
-input_result = result >> 1
+    circuit.add_gate(H, qubit=0)
+    circuit.add_gate(H, qubit=1)
+    if balanced:
+        circuit.add_gate(CNOT, qubits=(0, 1))
+    circuit.add_gate(H, qubit=0)
 
-print("Measurement:", format(result, "02b"))
+    return circuit.run()
 
-if input_result == 0:
-    print("Function is constant.")
-else:
-    print("Function is balanced.")
+
+def print_result(state: QuantumState) -> None:
+    result = state.measure()
+    input_result = result >> 1  # Only the leftmost (input) bit classifies f.
+
+    print(f"Measurement: {result:02b} (input bit: {input_result})")
+    if input_result == 0:
+        print("Function is constant.")
+    else:
+        print("Function is balanced.")
+
+
+if __name__ == "__main__":
+    for balanced, function in ((False, "f(x) = 0"), (True, "f(x) = x")):
+        print(f"{function} with QuantumState")
+        print_result(with_quantum_state(balanced=balanced))
+
+        print(f"{function} with QuantumCircuit")
+        print_result(with_quantum_circuit(balanced=balanced))
+        print()

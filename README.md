@@ -1,15 +1,18 @@
 # Qore
 
-A ligthweight quantum computing library built from scratch with Python
+A lightweight quantum computing library built from scratch with Python
 
 > **Early development:** The API is unstable and subject to change.
 
 ## Features
 
 Currently, Qore provides:
-- Qubit state representation
+- Single-qubit and multi-qubit state representation with `Qubit` and `QuantumState`
 - Quantum gate abstraction
-- Basic single-qubit gates
+- Basic and parametric single-qubit gates
+- Multi-qubit gate application, including `CNOT`, `CZ`, and `SWAP`
+- Computational-basis measurement with state collapse
+- Sequential gate execution with `QuantumCircuit`
 - NumPy-based state manipulation
 
 ## Installation
@@ -34,15 +37,48 @@ qubit.apply_gate(X)
 print(qubit.state)
 ```
 
+### Multi-qubit operations and measurement
+
+Create a two-qubit state in `|00⟩`, then apply `H` and `CNOT` to prepare an entangled Bell state.
+
+```python
+from qore import CNOT, H, QuantumState
+
+state = QuantumState(2)
+state.apply_gate(H, qubit=0)
+state.apply_gate(CNOT, qubits=(0, 1))
+
+print(state.probabilities)  # [0.5 0.  0.  0.5]
+result = state.measure()
+print(format(result, "02b"))  # 00 or 11
+```
+
+Qubit indices start at zero, with qubit `0` corresponding to the leftmost bit. In the `CNOT` call, `(0, 1)` selects qubit `0` as the control and qubit `1` as the target. `QuantumState.measure()` measures all qubits, returns the sampled basis state's integer index, and collapses the state to that outcome. `Qubit.measure()` measures a single qubit and returns `0` or `1`.
+
+### Quantum circuits
+
+Add gates in execution order. Each call to `run()` starts from `|00⟩` for this two-qubit circuit and returns a fresh `QuantumState` that you can inspect or measure.
+
+```python
+from qore import CNOT, H, QuantumCircuit
+
+circuit = QuantumCircuit(2)
+circuit.add_gate(H, qubit=0)
+circuit.add_gate(CNOT, qubits=(0, 1))
+
+state = circuit.run()
+print(format(state.measure(), "02b"))  # 00 or 11
+```
+
 ## Roadmap
 
 - [X] Qubit
 - [X] Gate abstraction
 - [X] Basic quantum gates
 - [X] Parametric gates
-- [ ] Multi-qubit operations
-- [ ] Measurement
-- [ ] Quantum circuits
+- [X] Multi-qubit operations
+- [X] Measurement
+- [X] Quantum circuits
 - [ ] Circuit optimization
 - [ ] Performance backends (NumPy, C/C++, Rust)
 - [ ] GPU acceleration
