@@ -83,6 +83,15 @@ Pass `qubits` to measure a subset. Select at least one qubit and provide distinc
 
 `circuit.compose(other)` returns a new circuit that runs `circuit` first and then `other`. By default the wire indices stay the same. For a two-qubit subcircuit, `circuit.compose(other, qubits=(2, 0))` maps its first wire to `q2` and its second wire to `q0`. Composing a circuit with its inverse, as in `circuit.compose(circuit.inverse())`, returns the initial state when run.
 
+`circuit.trace()` yields a `TraceStep` after each gate, starting from the all-zero state. Each step contains the gate name (`gate`), the target indices (`qubits`), and independent snapshots of the computational-basis `amplitudes` and `probabilities`.
+
+```python
+for step in circuit.trace():
+    print(step.gate, step.qubits, step.amplitudes)
+```
+
+Run `python -m examples.grover_search --trace` to see the amplitude changes after each gate, including the oracle's sign flip on `11`.
+
 Run `python -m examples.bell` to sample a Bell state or `python -m examples.deutsch_jozsa` to compare the counts for constant and balanced functions.
 
 Two examples compare probabilities derived from gate operations with simulator probabilities and sample counts:

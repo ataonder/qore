@@ -1,10 +1,21 @@
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from dataclasses import dataclass
 
 import numpy as np
 
 from .gate import Gate
 from .gates import CCX, CNOT, CZ, SWAP
 from .quantum_state import QuantumState, _validate_gate_targets, _validate_num_qubits
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class TraceStep:
+    """The gate and computational-basis state immediately after it is applied."""
+
+    gate: str
+    qubits: tuple[int, ...]
+    amplitudes: np.ndarray
+    probabilities: np.ndarray
 
 
 class QuantumCircuit:
@@ -31,6 +42,13 @@ class QuantumCircuit:
         for gate, qubits in self._operations:
             state.apply_gate(gate, qubits=qubits)
         return state
+
+    def trace(self) -> Iterator[TraceStep]:
+        """Start from the all-zero state and yield a snapshot after each gate."""
+        state = QuantumState(self.num_qubits)
+        for gate, qubits in self._operations:
+            state.apply_gate(gate, qubits=qubits)
+            yield TraceStep(gate.name, qubits, state.state.copy(), state.probabilities)
 
     def inverse(self) -> "QuantumCircuit":
         """Return a circuit with the adjoint gates applied in reverse order."""

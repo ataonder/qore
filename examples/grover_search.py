@@ -1,7 +1,27 @@
-from qore import CZ, H, X, QuantumCircuit
+from argparse import ArgumentParser
+
+import numpy as np
+
+from qore import CZ, H, X, QuantumCircuit, QuantumState
+
+
+def print_trace(circuit: QuantumCircuit) -> None:
+    previous = QuantumState(circuit.num_qubits).state
+    print("\nGate trace (changed amplitudes)")
+    for index, step in enumerate(circuit.trace(), start=1):
+        print(f"{index:2}. {step.gate} on {', '.join(f'q{qubit}' for qubit in step.qubits)}")
+        changed = np.flatnonzero(~np.isclose(previous, step.amplitudes, atol=1e-12, rtol=0))
+        for basis_index in changed:
+            bits = format(basis_index, f"0{circuit.num_qubits}b")
+            print(f"    |{bits}>: {previous[basis_index]:.3g} -> "
+                  f"{step.amplitudes[basis_index]:.3g} (P = {step.probabilities[basis_index]:.1%})")
+        previous = step.amplitudes
 
 
 if __name__ == "__main__":
+    parser = ArgumentParser(description="Run a two-qubit Grover search for 11.")
+    parser.add_argument("--trace", action="store_true", help="show amplitude changes after each gate")
+    args = parser.parse_args()
     shots = 1000
 
     # Prepare an equal superposition of all four candidates.
@@ -46,5 +66,8 @@ if __name__ == "__main__":
     ):
         probability = stage_circuit.run().probabilities[0b11]
         print(f"{stage:<20} {theory:>14.0%} {probability:>17.0%}")
+
+    if args.trace:
+        print_trace(circuit)
 
     print(f"\nMeasurement counts ({shots} shots): {circuit.sample(shots=shots)}")

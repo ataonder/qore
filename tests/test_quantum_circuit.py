@@ -34,6 +34,43 @@ def test_circuit_preserves_multi_qubit_target_order():
     np.testing.assert_array_equal(circuit.run().state, [0, 0, 0, 1])
 
 
+def test_trace_records_phases_probabilities_and_operand_order():
+    circuit = QuantumCircuit(2)
+    circuit.add_gate(H, qubit=1)
+    circuit.add_gate(CNOT, qubits=(1, 0))
+    circuit.add_gate(S, qubit=0)
+
+    steps = list(circuit.trace())
+
+    assert [(step.gate, step.qubits) for step in steps] == [
+        ("H", (1,)), ("CNOT", (1, 0)), ("S", (0,)),
+    ]
+    np.testing.assert_allclose(steps[0].amplitudes, np.array([1, 1, 0, 0]) / np.sqrt(2))
+    np.testing.assert_allclose(steps[1].amplitudes, np.array([1, 0, 0, 1]) / np.sqrt(2))
+    np.testing.assert_allclose(steps[2].amplitudes, np.array([1, 0, 0, 1j]) / np.sqrt(2))
+    np.testing.assert_allclose(steps[2].probabilities, steps[1].probabilities)
+    np.testing.assert_allclose(steps[2].amplitudes, circuit.run().state)
+
+
+def test_trace_snapshots_do_not_affect_later_steps():
+    circuit = QuantumCircuit(1)
+    circuit.add_gate(X)
+    circuit.add_gate(X)
+    trace = circuit.trace()
+
+    first = next(trace)
+    first.amplitudes[:] = 0
+    first.probabilities[:] = 0
+    second = next(trace)
+
+    np.testing.assert_array_equal(second.amplitudes, [1, 0])
+    np.testing.assert_array_equal(second.probabilities, [1, 0])
+
+
+def test_trace_of_empty_circuit_has_no_steps():
+    assert list(QuantumCircuit(1).trace()) == []
+
+
 def test_inverse_reverses_order_and_conjugates_phase():
     circuit = QuantumCircuit(2)
     circuit.add_gate(S)
