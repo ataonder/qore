@@ -75,6 +75,11 @@ print(circuit.sample(shots=1000))      # e.g. {'00': 498, '11': 502}
 
 Run `python -m examples.bell` to sample a Bell state or `python -m examples.deutsch_jozsa` to compare the counts for constant and balanced functions.
 
+Two examples compare probabilities derived from gate operations with simulator probabilities and sample counts:
+
+- `python -m examples.phase_interference` shows how a phase rotation changes measurement probabilities after a Hadamard gate.
+- `python -m examples.three_qubit_correlation` shows how a CNOT correlates two qubits while a third qubit remains independent.
+
 ## Roadmap
 
 - [X] Qubit
