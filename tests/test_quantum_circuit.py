@@ -63,6 +63,70 @@ def test_inverse_of_empty_circuit_is_a_new_empty_circuit():
     np.testing.assert_array_equal(inverted.run().state, [1, 0, 0, 0])
 
 
+def test_compose_appends_a_smaller_circuit_on_the_leading_wires():
+    circuit = QuantumCircuit(2)
+    circuit.add_gate(CNOT, qubits=(0, 1))
+    other = QuantumCircuit(1)
+    other.add_gate(X)
+
+    composed = circuit.compose(other)
+
+    np.testing.assert_array_equal(composed.run().state, [0, 0, 1, 0])
+    np.testing.assert_array_equal(circuit.run().state, [1, 0, 0, 0])
+    np.testing.assert_array_equal(other.run().state, [0, 1])
+
+    other.add_gate(X)
+    np.testing.assert_array_equal(composed.run().state, [0, 0, 1, 0])
+
+
+def test_compose_remaps_multi_qubit_operands_in_order():
+    circuit = QuantumCircuit(3)
+    circuit.add_gate(X, qubit=2)
+    other = QuantumCircuit(2)
+    other.add_gate(CNOT, qubits=(0, 1))
+
+    composed = circuit.compose(other, qubits=[2, 0])
+
+    assert composed.sample() == {"101": 1000}
+
+
+def test_compose_with_inverse_returns_to_the_initial_state():
+    circuit = QuantumCircuit(2)
+    circuit.add_gate(H)
+    circuit.add_gate(CNOT, qubits=(0, 1))
+    circuit.add_gate(S, qubit=1)
+
+    restored = circuit.compose(circuit.inverse()).run()
+
+    np.testing.assert_allclose(restored.state, [1, 0, 0, 0], atol=1e-12)
+
+
+@pytest.mark.parametrize(
+    ("qubits", "error"),
+    [
+        ((1,), ValueError),
+        ((0, 1, 2), ValueError),
+        ((1, 1), ValueError),
+        ((1, 3), IndexError),
+        ((-1, 0), IndexError),
+        ((True, 1), TypeError),
+        ("01", TypeError),
+    ],
+)
+def test_compose_rejects_invalid_qubit_mappings(qubits, error):
+    with pytest.raises(error):
+        QuantumCircuit(3).compose(QuantumCircuit(2), qubits=qubits)
+
+
+def test_compose_rejects_an_incompatible_circuit():
+    circuit = QuantumCircuit(1)
+
+    with pytest.raises(TypeError):
+        circuit.compose(X)
+    with pytest.raises(ValueError):
+        circuit.compose(QuantumCircuit(2))
+
+
 @pytest.mark.parametrize("num_qubits", [0, -1, 1.5])
 def test_circuit_rejects_invalid_qubit_counts(num_qubits):
     with pytest.raises(ValueError):

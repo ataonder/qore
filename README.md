@@ -81,6 +81,8 @@ Pass `qubits` to measure a subset. Select at least one qubit and provide distinc
 
 `circuit.inverse()` returns a new circuit that applies the adjoint of each gate in reverse order. For example, the inverse of an `RX(theta)` operation applies the same rotation as `RX(-theta)`.
 
+`circuit.compose(other)` returns a new circuit that runs `circuit` first and then `other`. By default the wire indices stay the same. For a two-qubit subcircuit, `circuit.compose(other, qubits=(2, 0))` maps its first wire to `q2` and its second wire to `q0`. Composing a circuit with its inverse, as in `circuit.compose(circuit.inverse())`, returns the initial state when run.
+
 Run `python -m examples.bell` to sample a Bell state or `python -m examples.deutsch_jozsa` to compare the counts for constant and balanced functions.
 
 Two examples compare probabilities derived from gate operations with simulator probabilities and sample counts:

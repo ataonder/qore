@@ -43,6 +43,45 @@ class QuantumCircuit:
             inverted.add_gate(inverse_gate, qubits=qubits)
         return inverted
 
+    def compose(
+        self, other: "QuantumCircuit", *, qubits: Sequence[int] | None = None
+    ) -> "QuantumCircuit":
+        """Return a new circuit that runs this circuit followed by other.
+
+        Each entry in qubits maps the corresponding wire of other to a wire
+        of this circuit. By default, the wire indices stay the same.
+        """
+        if not isinstance(other, QuantumCircuit):
+            raise TypeError("Can only compose with another QuantumCircuit.")
+        if other.num_qubits > self.num_qubits:
+            raise ValueError("The appended circuit has more qubits than the receiving circuit.")
+
+        if qubits is None:
+            qubits = range(other.num_qubits)
+        targets = self._qubit_indices(qubits)
+        if len(targets) != other.num_qubits:
+            raise ValueError("Provide one target qubit for each qubit in the appended circuit.")
+
+        composed = QuantumCircuit(self.num_qubits)
+        composed._operations.extend(self._operations)
+        for gate, operands in other._operations:
+            composed.add_gate(gate, qubits=tuple(targets[index] for index in operands))
+        return composed
+
+    def _qubit_indices(self, qubits: Sequence[int]) -> tuple[int, ...]:
+        if not isinstance(qubits, Sequence) or isinstance(qubits, (str, bytes, bytearray)):
+            raise TypeError("Qubits must be a sequence of indices.")
+
+        indices = tuple(qubits)
+        for index in indices:
+            if isinstance(index, bool) or not isinstance(index, (int, np.integer)):
+                raise TypeError("Qubit indices must be integers.")
+            if not 0 <= index < self.num_qubits:
+                raise IndexError(f"Qubit index must be between 0 and {self.num_qubits - 1}.")
+        if len(set(indices)) != len(indices):
+            raise ValueError("Qubit indices must be unique.")
+        return tuple(map(int, indices))
+
     def sample(
         self, shots: int = 1000, *, qubits: Sequence[int] | None = None
     ) -> dict[str, int]:
@@ -52,18 +91,9 @@ class QuantumCircuit:
 
         width = self.num_qubits
         if qubits is not None:
-            if not isinstance(qubits, Sequence) or isinstance(qubits, (str, bytes, bytearray)):
-                raise TypeError("Measured qubits must be a sequence of indices.")
-            qubits = tuple(qubits)
+            qubits = self._qubit_indices(qubits)
             if not qubits:
                 raise ValueError("Select at least one qubit to measure.")
-            for index in qubits:
-                if isinstance(index, bool) or not isinstance(index, (int, np.integer)):
-                    raise TypeError("Qubit indices must be integers.")
-                if not 0 <= index < self.num_qubits:
-                    raise IndexError(f"Qubit index must be between 0 and {self.num_qubits - 1}.")
-            if len(set(qubits)) != len(qubits):
-                raise ValueError("Qubit indices must be unique.")
             width = len(qubits)
 
         probabilities = self.run().probabilities
