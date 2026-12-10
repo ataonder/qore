@@ -3,27 +3,30 @@ from qore import CZ, H, X, QuantumCircuit
 
 if __name__ == "__main__":
     shots = 1000
-    circuit = QuantumCircuit(2)
 
     # Prepare an equal superposition of all four candidates.
-    circuit.add_gate(H, qubit=0)
-    circuit.add_gate(H, qubit=1)
-    initial = circuit.run()
+    preparation = QuantumCircuit(2)
+    preparation.add_gate(H, qubit=0)
+    preparation.add_gate(H, qubit=1)
 
     # The oracle flips the sign of the marked state's amplitude.
-    circuit.add_gate(CZ, qubits=(0, 1))
-    marked = circuit.run()
+    oracle = QuantumCircuit(2)
+    oracle.add_gate(CZ, qubits=(0, 1))
 
     # Diffusion: H on both, X on both, CZ, X on both, H on both.
-    circuit.add_gate(H, qubit=0)
-    circuit.add_gate(H, qubit=1)
-    circuit.add_gate(X, qubit=0)
-    circuit.add_gate(X, qubit=1)
-    circuit.add_gate(CZ, qubits=(0, 1))
-    circuit.add_gate(X, qubit=0)
-    circuit.add_gate(X, qubit=1)
-    circuit.add_gate(H, qubit=0)
-    circuit.add_gate(H, qubit=1)
+    diffusion = QuantumCircuit(2)
+    diffusion.add_gate(H, qubit=0)
+    diffusion.add_gate(H, qubit=1)
+    diffusion.add_gate(X, qubit=0)
+    diffusion.add_gate(X, qubit=1)
+    diffusion.add_gate(CZ, qubits=(0, 1))
+    diffusion.add_gate(X, qubit=0)
+    diffusion.add_gate(X, qubit=1)
+    diffusion.add_gate(H, qubit=0)
+    diffusion.add_gate(H, qubit=1)
+
+    after_oracle = preparation.compose(oracle)
+    circuit = after_oracle.compose(diffusion)
 
     print("Two-qubit Grover search for 11")
     print(circuit)
@@ -35,13 +38,13 @@ if __name__ == "__main__":
     print("and 2*(1/4) - 1/2 = 0 for the other states, so P(11) = 100%.")
     print("The rendered diffuser differs from this reflection by an overall sign.")
 
-    final = circuit.run()
     print(f"\n{'Stage':<20} {'Theory P(11)':>14} {'Simulated P(11)':>17}")
-    for stage, theory, state in (
-        ("Superposition", 0.25, initial),
-        ("After oracle", 0.25, marked),
-        ("After diffusion", 1.0, final),
+    for stage, theory, stage_circuit in (
+        ("Superposition", 0.25, preparation),
+        ("After oracle", 0.25, after_oracle),
+        ("After diffusion", 1.0, circuit),
     ):
-        print(f"{stage:<20} {theory:>14.0%} {state.probabilities[0b11]:>17.0%}")
+        probability = stage_circuit.run().probabilities[0b11]
+        print(f"{stage:<20} {theory:>14.0%} {probability:>17.0%}")
 
     print(f"\nMeasurement counts ({shots} shots): {circuit.sample(shots=shots)}")
