@@ -40,12 +40,28 @@ def print_result(state: QuantumState) -> None:
 
 
 if __name__ == "__main__":
+    shots = 1000
     for balanced, function in ((False, "f(x) = 0"), (True, "f(x) = x")):
-        print(f"{function} with QuantumState")
-        print_result(with_quantum_state(balanced=balanced))
-
-        print(f"{function} with QuantumCircuit")
         circuit = build_circuit(balanced=balanced)
-        print_result(circuit.run())
-        print(f"Counts (1000 shots): {circuit.sample(shots=1000)}")
+        print(f"Deutsch–Jozsa circuit for {function}")
+        print(circuit)
+        print()
+
+        if balanced:
+            print("CNOT changes the input from |+> to |->; the final H maps it to |1>.")
+            theory = [0, 0, 0.5, 0.5]
+        else:
+            print("The identity oracle leaves the input in |+>; the final H maps it to |0>.")
+            theory = [0.5, 0.5, 0, 0]
+        print(f"Theory (00, 01, 10, 11): {theory}")
+
+        direct_state = with_quantum_state(balanced=balanced)
+        circuit_state = circuit.run()
+        print(f"QuantumState probabilities:   {direct_state.probabilities}")
+        print(f"QuantumCircuit probabilities: {circuit_state.probabilities}")
+        print("QuantumState")
+        print_result(direct_state)
+        print("QuantumCircuit")
+        print_result(circuit_state)
+        print(f"Counts ({shots} shots): {circuit.sample(shots=shots)}")
         print()

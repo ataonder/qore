@@ -13,6 +13,8 @@ if __name__ == "__main__":
     circuit.add_gate(H)
 
     print("Phase interference with theta = pi/3")
+    print(circuit)
+    print()
     print("H prepares (|0> + |1>) / sqrt(2).")
     print("RZ adds the phases exp(-i*theta/2) to |0> and exp(i*theta/2) to |1>.")
     print("The final H gives cos(theta/2)|0> - i*sin(theta/2)|1>.")

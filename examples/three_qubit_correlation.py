@@ -13,6 +13,8 @@ if __name__ == "__main__":
     circuit.add_gate(CNOT, qubits=(0, 2))
 
     print("Three-qubit correlation with theta = pi/3 (bit order q0 q1 q2)")
+    print(circuit)
+    print()
     print("RY prepares cos(theta/2)|0> + sin(theta/2)|1> on q0.")
     print("H gives q1 equal probabilities; CNOT flips q2 exactly when q0 is 1.")
     print("The final state is [cos(theta/2)(|000> + |010>)")
