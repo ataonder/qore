@@ -12,7 +12,7 @@ Currently, Qore provides:
 - Basic and parametric single-qubit gates
 - Multi-qubit gate application, including `CNOT`, `CZ`, and `SWAP`
 - Computational-basis measurement with state collapse
-- Sequential gate execution with `QuantumCircuit`
+- Sequential gate execution and repeated measurement with `QuantumCircuit`
 - NumPy-based state manipulation
 
 ## Installation
@@ -68,7 +68,12 @@ circuit.add_gate(CNOT, qubits=(0, 1))
 
 state = circuit.run()
 print(format(state.measure(), "02b"))  # 00 or 11
+print(circuit.sample(shots=1000))      # e.g. {'00': 498, '11': 502}
 ```
+
+`sample()` simulates the circuit once and draws independent measurements from the final probabilities. It returns counts for observed bitstrings, with one bit per qubit and qubit `0` on the left. `shots` defaults to `1000` and must be a positive integer.
+
+Run `python -m examples.bell` to sample a Bell state or `python -m examples.deutsch_jozsa` to compare the counts for constant and balanced functions.
 
 ## Roadmap
 

@@ -60,3 +60,29 @@ def test_circuit_rejects_invalid_operations_when_added(gate, qubits, error):
         circuit.add_gate(gate, qubits=qubits)
 
     np.testing.assert_array_equal(circuit.run().state, [0, 0, 1, 0])
+
+
+def test_sample_returns_observed_bitstrings_with_default_shots():
+    circuit = QuantumCircuit(2)
+    circuit.add_gate(X, qubit=1)
+
+    assert circuit.sample() == {"01": 1000}
+
+
+def test_sample_counts_bell_outcomes_without_collapsing_circuit():
+    circuit = QuantumCircuit(2)
+    circuit.add_gate(H, qubit=0)
+    circuit.add_gate(CNOT, qubits=(0, 1))
+
+    counts = circuit.sample(shots=257)
+
+    assert counts.keys() <= {"00", "11"}
+    assert sum(counts.values()) == 257
+    assert all(type(count) is int and count > 0 for count in counts.values())
+    np.testing.assert_allclose(circuit.run().probabilities, [0.5, 0, 0, 0.5])
+
+
+@pytest.mark.parametrize("shots", [0, -1, 1.5, True])
+def test_sample_rejects_invalid_shot_counts(shots):
+    with pytest.raises(ValueError, match="positive integer"):
+        QuantumCircuit(1).sample(shots)

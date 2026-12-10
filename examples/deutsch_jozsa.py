@@ -15,7 +15,7 @@ def with_quantum_state(balanced: bool = True) -> QuantumState:
     return state
 
 
-def with_quantum_circuit(balanced: bool = True) -> QuantumState:
+def build_circuit(balanced: bool = True) -> QuantumCircuit:
     circuit = QuantumCircuit(2)
     circuit.add_gate(X, qubit=1)  # Prepare |01> from |00>.
 
@@ -25,7 +25,7 @@ def with_quantum_circuit(balanced: bool = True) -> QuantumState:
         circuit.add_gate(CNOT, qubits=(0, 1))
     circuit.add_gate(H, qubit=0)
 
-    return circuit.run()
+    return circuit
 
 
 def print_result(state: QuantumState) -> None:
@@ -45,5 +45,7 @@ if __name__ == "__main__":
         print_result(with_quantum_state(balanced=balanced))
 
         print(f"{function} with QuantumCircuit")
-        print_result(with_quantum_circuit(balanced=balanced))
+        circuit = build_circuit(balanced=balanced)
+        print_result(circuit.run())
+        print(f"Counts (1000 shots): {circuit.sample(shots=1000)}")
         print()
