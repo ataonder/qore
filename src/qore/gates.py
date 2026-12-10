@@ -109,3 +109,8 @@ SWAP = Gate(
         [0, 0, 0, 1]
     ])
 )
+
+# With both controls set, flip the last bit: |110> <-> |111>.
+_ccx_matrix = np.eye(8)
+_ccx_matrix[[6, 7]] = _ccx_matrix[[7, 6]]
+CCX = Gate("CCX", _ccx_matrix)

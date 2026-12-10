@@ -1,7 +1,7 @@
 import numpy as np
 
-from qore import Qubit
-from qore import H, S, T, X, Y, Z, RX, RY, RZ, CNOT, CZ, SWAP
+from qore import Qubit, QuantumState
+from qore import H, S, T, X, Y, Z, RX, RY, RZ, CNOT, CZ, SWAP, CCX
 
 
 
@@ -193,3 +193,15 @@ def test_cz():
 
 def test_swap():
     assert SWAP.num_qubits == 2
+
+
+def test_ccx_flips_the_target_only_when_both_controls_are_one():
+    assert CCX.num_qubits == 3
+
+    basis_states = np.eye(8, dtype=np.complex128)
+    for index, basis_state in enumerate(basis_states):
+        state = QuantumState(3, state=basis_state.copy())
+        state.apply_gate(CCX, qubits=(1, 2, 0))
+
+        expected = index ^ 0b100 if (index & 0b011) == 0b011 else index
+        np.testing.assert_array_equal(state.state, basis_states[expected])

@@ -3,7 +3,7 @@ from collections.abc import Sequence
 import numpy as np
 
 from .gate import Gate
-from .gates import CNOT, CZ, SWAP
+from .gates import CCX, CNOT, CZ, SWAP
 from .quantum_state import QuantumState, _validate_gate_targets, _validate_num_qubits
 
 
@@ -82,6 +82,8 @@ class QuantumCircuit:
             name = ascii(str(gate.name))[1:-1]
             if gate is CNOT:
                 labels = ("@", "[X]")
+            elif gate is CCX:
+                labels = ("@", "@", "[X]")
             elif gate is CZ:
                 labels = ("@", "[Z]")
             elif gate is SWAP:

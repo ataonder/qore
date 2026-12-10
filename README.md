@@ -10,7 +10,7 @@ Currently, Qore provides:
 - Single-qubit and multi-qubit state representation with `Qubit` and `QuantumState`
 - Quantum gate abstraction
 - Basic and parametric single-qubit gates
-- Multi-qubit gate application, including `CNOT`, `CZ`, and `SWAP`
+- Multi-qubit gate application, including `CNOT`, `CZ`, `SWAP`, and `CCX` (Toffoli)
 - Computational-basis measurement with state collapse
 - Sequential gate execution and repeated measurement with `QuantumCircuit`
 - NumPy-based state manipulation
@@ -73,7 +73,7 @@ print(circuit.sample(shots=1000))      # e.g. {'00': 498, '11': 502}
 print(circuit.sample(shots=1000, qubits=(0,)))  # e.g. {'0': 503, '1': 497}
 ```
 
-Use `circuit.draw()` to get the diagram as a string. Gates are drawn left to right, with qubit `0` on top. `@` marks the control of a `CNOT` or `CZ`, and `x` marks either end of a `SWAP`. Other multi-qubit gates use numbered labels such as `[G:0]` to show their operand order.
+Use `circuit.draw()` to get the diagram as a string. Gates are drawn left to right, with qubit `0` on top. `@` marks a control of `CNOT`, `CZ`, or `CCX`, and `x` marks either end of a `SWAP`. For `CCX`, pass the two controls first and the target last, for example `qubits=(1, 2, 0)`. Other multi-qubit gates use numbered labels such as `[G:0]` to show their operand order.
 
 `sample()` simulates the circuit once and draws independent measurements from the final probabilities. By default it measures every qubit and returns counts for observed bitstrings with qubit `0` on the left. `shots` defaults to `1000` and must be a positive integer.
 

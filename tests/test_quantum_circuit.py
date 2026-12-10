@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from qore import CNOT, CZ, H, SWAP, X, Gate, QuantumCircuit, QuantumState
+from qore import CCX, CNOT, CZ, H, SWAP, X, Gate, QuantumCircuit, QuantumState
 
 
 def test_empty_circuit_returns_zero_state():
@@ -165,3 +165,16 @@ def test_draw_labels_custom_operands_and_global_gate():
     assert "[G:1]" in first
     assert "[G:2]" in second
     assert "[G:0]" in third
+
+
+def test_draw_ccx_with_both_controls_below_the_target():
+    circuit = QuantumCircuit(3)
+    circuit.add_gate(CCX, qubits=(1, 2, 0))
+
+    assert circuit.draw().splitlines() == [
+        "q0: --[X]-",
+        "       |",
+        "q1: ---@--",
+        "       |",
+        "q2: ---@--",
+    ]
