@@ -86,6 +86,8 @@ Two examples compare probabilities derived from gate operations with simulator p
 - `python -m examples.phase_interference` shows how a phase rotation changes measurement probabilities after a Hadamard gate.
 - `python -m examples.three_qubit_correlation` shows how a CNOT correlates two qubits while a third qubit remains independent.
 
+Run `python -m examples.bit_flip_code` to see three-qubit bit-flip encoding, an injected error, and recovery of the logical qubit using `CCX` and partial measurement.
+
 ## Roadmap
 
 - [X] Qubit
