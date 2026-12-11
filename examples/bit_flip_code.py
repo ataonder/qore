@@ -1,7 +1,9 @@
+from argparse import ArgumentParser
+
 from qore import CCX, CNOT, QuantumCircuit
 
 
-def build_circuit(error_qubit: int = 1) -> QuantumCircuit:
+def build_circuit(error_qubit: int | None = 1) -> QuantumCircuit:
     circuit = QuantumCircuit(3)
 
     # Encode the logical qubit q0 into q1 and q2.
@@ -12,10 +14,35 @@ def build_circuit(error_qubit: int = 1) -> QuantumCircuit:
     circuit.add_gate(CNOT, qubits=(0, 1))
     circuit.add_gate(CNOT, qubits=(0, 2))
     circuit.add_gate(CCX, qubits=(1, 2, 0))
+    if error_qubit is None:
+        return circuit
     return circuit.inject_bit_flip(after_gate=2, qubit=error_qubit)
 
 
-if __name__ == "__main__":
+def print_sweep() -> None:
+    circuit = build_circuit(error_qubit=None)
+    print("Three-qubit bit-flip code without an injected error")
+    print(circuit)
+    print("\nP(q0 = 1) for logical input |0>, after one injected X")
+    print(f"{'After gate':<12} {'X(q0)':>8} {'X(q1)':>8} {'X(q2)':>8}")
+    for position, step in enumerate(circuit.trace(), start=1):
+        row = f"{position}. {step.gate}"
+        failure_rates = []
+        for qubit in range(circuit.num_qubits):
+            faulty = circuit.inject_bit_flip(after_gate=position, qubit=qubit)
+            probabilities = faulty.run().probabilities
+            # Basis indices in the upper half have q0 = 1.
+            failure_rates.append(probabilities[len(probabilities) // 2 :].sum())
+        print(f"{row:<12}" + "".join(f" {rate:>8.0%}" for rate in failure_rates))
+
+
+def main() -> None:
+    parser = ArgumentParser(description="Compare injected errors in the three-qubit bit-flip code.")
+    parser.add_argument("--sweep", action="store_true", help="try one X on each wire after every gate")
+    if parser.parse_args().sweep:
+        print_sweep()
+        return
+
     shots = 1000
     cases = [
         (qubit, syndrome, build_circuit(qubit))
@@ -40,3 +67,7 @@ if __name__ == "__main__":
         simulated = format(circuit.run().probabilities.argmax(), "03b")
         counts = circuit.sample(shots=shots, qubits=(0,))
         print(f"{error:<7} {syndrome:<10} {expected:<8} {simulated:<12} {counts}")
+
+
+if __name__ == "__main__":
+    main()

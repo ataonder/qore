@@ -102,6 +102,7 @@ Two examples compare probabilities derived from gate operations with simulator p
 - `python -m examples.three_qubit_correlation` shows how a CNOT correlates two qubits while a third qubit remains independent.
 
 Run `python -m examples.bit_flip_code` to compare the syndromes and logical measurement counts for an injected `X` error on each of the three qubits.
+Add `--sweep` to try each error after every gate and see the exact logical error probability for input `|0⟩`.
 
 ## Roadmap
 
