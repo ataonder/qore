@@ -16,6 +16,23 @@ class TraceStep:
     qubits: tuple[int, ...]
     amplitudes: np.ndarray
     probabilities: np.ndarray
+    measurement: tuple[int, int] | None = None
+    applied: bool = True
+
+
+@dataclass(frozen=True, slots=True)
+class _Measurement:
+    bit: int
+
+
+@dataclass(frozen=True, slots=True)
+class _ConditionalGate:
+    gate: Gate
+    bit: int
+    value: int
+
+
+_Operation = Gate | _Measurement | _ConditionalGate
 
 
 class QuantumCircuit:
@@ -24,7 +41,7 @@ class QuantumCircuit:
     def __init__(self, num_qubits: int) -> None:
         _validate_num_qubits(num_qubits)
         self.num_qubits = num_qubits
-        self._operations: list[tuple[Gate, tuple[int, ...]]] = []
+        self._operations: list[tuple[_Operation, tuple[int, ...]]] = []
 
     def add_gate(
         self, gate: Gate, qubit: int = 0, qubits: tuple[int, ...] | None = None
@@ -36,19 +53,76 @@ class QuantumCircuit:
         _validate_gate_targets(gate, qubits, self.num_qubits)
         self._operations.append((gate, qubits))
 
+    def add_measurement(self, qubit: int, *, bit: int | None = None) -> None:
+        """Measure qubit during execution and store the result in a classical bit."""
+        targets = self._qubit_indices((qubit,))
+        bit = targets[0] if bit is None else self._classical_bit_index(bit)
+        self._operations.append((_Measurement(bit), targets))
+
+    def add_conditional_gate(
+        self, gate: Gate, qubit: int = 0, qubits: tuple[int, ...] | None = None,
+        *, bit: int, value: int = 1,
+    ) -> None:
+        """Apply gate when the latest measurement in bit equals value."""
+        bit = self._classical_bit_index(bit)
+        if not isinstance(value, (int, np.integer)) or value not in (0, 1):
+            raise ValueError("The condition must compare the bit with 0 or 1.")
+        if not any(isinstance(op, _Measurement) and op.bit == bit for op, _ in self._operations):
+            raise ValueError(f"Classical bit {bit} must be measured before it is used.")
+
+        if qubits is None:
+            qubits = (qubit,)
+        _validate_gate_targets(gate, qubits, self.num_qubits)
+        self._operations.append((_ConditionalGate(gate, bit, int(value)), qubits))
+
+    @staticmethod
+    def _classical_bit_index(bit: int) -> int:
+        if isinstance(bit, bool) or not isinstance(bit, (int, np.integer)):
+            raise TypeError("Classical bit index must be an integer.")
+        if bit < 0:
+            raise ValueError("Classical bit index must be nonnegative.")
+        return int(bit)
+
     def run(self) -> QuantumState:
-        """Apply all gates in order to a fresh all-zero state."""
-        state = QuantumState(self.num_qubits)
-        for gate, qubits in self._operations:
-            state.apply_gate(gate, qubits=qubits)
+        """Execute the circuit once from a fresh all-zero state."""
+        state, _ = self.run_with_measurements()
         return state
 
-    def trace(self) -> Iterator[TraceStep]:
-        """Start from the all-zero state and yield a snapshot after each gate."""
+    def run_with_measurements(self) -> tuple[QuantumState, dict[int, int]]:
+        """Execute once and return the final state and latest classical bit values."""
         state = QuantumState(self.num_qubits)
-        for gate, qubits in self._operations:
-            state.apply_gate(gate, qubits=qubits)
-            yield TraceStep(gate.name, qubits, state.state.copy(), state.probabilities)
+        bits: dict[int, int] = {}
+        for operation, qubits in self._operations:
+            self._execute_operation(state, operation, qubits, bits)
+        return state, bits
+
+    @staticmethod
+    def _execute_operation(
+        state: QuantumState, operation: _Operation, qubits: tuple[int, ...], bits: dict[int, int]
+    ) -> bool:
+        if isinstance(operation, _Measurement):
+            bits[operation.bit] = state.measure_qubit(qubits[0])
+        elif isinstance(operation, _ConditionalGate):
+            if bits[operation.bit] != operation.value:
+                return False
+            state.apply_gate(operation.gate, qubits=qubits)
+        else:
+            state.apply_gate(operation, qubits=qubits)
+        return True
+
+    def trace(self) -> Iterator[TraceStep]:
+        """Start from the all-zero state and yield a snapshot after each operation."""
+        state = QuantumState(self.num_qubits)
+        bits: dict[int, int] = {}
+        for operation, qubits in self._operations:
+            applied = self._execute_operation(state, operation, qubits, bits)
+            measurement = None
+            if isinstance(operation, _Measurement):
+                name = "MEASURE"
+                measurement = (operation.bit, bits[operation.bit])
+            else:
+                name = operation.gate.name if isinstance(operation, _ConditionalGate) else operation.name
+            yield TraceStep(name, qubits, state.state.copy(), state.probabilities, measurement, applied)
 
     def inject_bit_flip(self, after_gate: int, qubit: int) -> "QuantumCircuit":
         """Return a new circuit with an X after the given one-based gate number."""
@@ -71,11 +145,17 @@ class QuantumCircuit:
 
         swept = QuantumCircuit(self.num_qubits)
         swept._operations = self._operations.copy()
-        _, qubits = swept._operations[index]
+        original, qubits = swept._operations[index]
+        if isinstance(original, _Measurement):
+            raise ValueError("A measurement has no gate parameter to sweep.")
         for value in values:
             replacement = gate_factory(value)
             _validate_gate_targets(replacement, qubits, self.num_qubits)
-            swept._operations[index] = (replacement, qubits)
+            operation = (
+                _ConditionalGate(replacement, original.bit, original.value)
+                if isinstance(original, _ConditionalGate) else replacement
+            )
+            swept._operations[index] = (operation, qubits)
             yield value, swept.run()
 
     def _gate_index(self, gate_number: int) -> int:
@@ -89,6 +169,8 @@ class QuantumCircuit:
         """Return a circuit with the adjoint gates applied in reverse order."""
         inverted = QuantumCircuit(self.num_qubits)
         for gate, qubits in reversed(self._operations):
+            if not isinstance(gate, Gate):
+                raise ValueError("A circuit with measurements or conditions has no unitary inverse.")
             adjoint = gate.matrix.conj().T
             inverse_gate = gate
             if not np.array_equal(adjoint, gate.matrix):
@@ -130,8 +212,12 @@ class QuantumCircuit:
 
         composed = QuantumCircuit(self.num_qubits)
         composed._operations.extend(self._operations)
-        for gate, operands in other._operations:
-            composed.add_gate(gate, qubits=tuple(targets[index] for index in operands))
+        for operation, operands in other._operations:
+            mapped = tuple(targets[index] for index in operands)
+            if isinstance(operation, Gate):
+                composed.add_gate(operation, qubits=mapped)
+            else:
+                composed._operations.append((operation, mapped))
         return composed
 
     def _qubit_indices(self, qubits: Sequence[int]) -> tuple[int, ...]:
@@ -162,20 +248,29 @@ class QuantumCircuit:
                 raise ValueError("Select at least one qubit to measure.")
             width = len(qubits)
 
+        if any(isinstance(op, _Measurement) for op, _ in self._operations):
+            counts = np.zeros(2 ** width, dtype=int)
+            for _ in range(shots):
+                probabilities = self._sample_probabilities(qubits)
+                result = np.random.choice(len(probabilities), p=probabilities)
+                counts[result] += 1
+        else:
+            counts = np.random.multinomial(shots, self._sample_probabilities(qubits))
+        return {
+            format(index, f"0{width}b"): int(count)
+            for index, count in enumerate(counts)
+            if count
+        }
+
+    def _sample_probabilities(self, qubits: tuple[int, ...] | None) -> np.ndarray:
         probabilities = self.run().probabilities
         if qubits is not None:
             # Each tensor axis represents the corresponding qubit, starting with q0.
             unmeasured = tuple(index for index in range(self.num_qubits) if index not in qubits)
             tensor = probabilities.reshape((2,) * self.num_qubits)
             ordered = tensor.transpose(qubits + unmeasured)
-            probabilities = ordered.sum(axis=tuple(range(width, self.num_qubits))).ravel()
-
-        counts = np.random.multinomial(shots, probabilities / probabilities.sum())
-        return {
-            format(index, f"0{width}b"): int(count)
-            for index, count in enumerate(counts)
-            if count
-        }
+            probabilities = ordered.sum(axis=tuple(range(len(qubits), self.num_qubits))).ravel()
+        return probabilities / probabilities.sum()
 
     def draw(self) -> str:
         """Return an ASCII diagram with qubit 0 on top and time running right."""
@@ -186,8 +281,16 @@ class QuantumCircuit:
         global_row = ["global:".ljust(label_width) + "  "]
 
         for gate, qubits in self._operations:
-            name = ascii(str(gate.name))[1:-1]
-            if gate is CNOT:
+            if isinstance(gate, _Measurement):
+                labels = (f"[M->c{gate.bit}]",)
+            elif isinstance(gate, _ConditionalGate):
+                name = ascii(str(gate.gate.name))[1:-1]
+                condition = f"c{gate.bit}={gate.value}"
+                if len(qubits) > 1:
+                    labels = tuple(f"[{name}:{index}|{condition}]" for index in range(len(qubits)))
+                else:
+                    labels = (f"[{name}|{condition}]",)
+            elif gate is CNOT:
                 labels = ("@", "[X]")
             elif gate is CCX:
                 labels = ("@", "@", "[X]")
@@ -196,8 +299,10 @@ class QuantumCircuit:
             elif gate is SWAP:
                 labels = ("x", "x")
             elif len(qubits) > 1:
+                name = ascii(str(gate.name))[1:-1]
                 labels = tuple(f"[{name}:{index}]" for index in range(len(qubits)))
             else:
+                name = ascii(str(gate.name))[1:-1]
                 labels = (f"[{name}]",)
 
             width = max(map(len, labels)) // 2 * 2 + 3

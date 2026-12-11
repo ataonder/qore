@@ -77,7 +77,7 @@ print(circuit.sample(shots=1000, qubits=(0,)))  # e.g. {'0': 503, '1': 497}
 
 Use `circuit.draw()` to get the diagram as a string. Gates are drawn left to right, with qubit `0` on top. `@` marks a control of `CNOT`, `CZ`, or `CCX`, and `x` marks either end of a `SWAP`. For `CCX`, pass the two controls first and the target last, for example `qubits=(1, 2, 0)`. Other multi-qubit gates use numbered labels such as `[G:0]` to show their operand order.
 
-`sample()` simulates the circuit once and draws independent measurements from the final probabilities. By default it measures every qubit and returns counts for observed bitstrings with qubit `0` on the left. `shots` defaults to `1000` and must be a positive integer.
+For a circuit made of gates, `sample()` simulates the circuit once and draws independent measurements from the final probabilities. Circuits with mid-circuit measurements execute afresh for each shot. By default `sample()` measures every qubit and returns counts for observed bitstrings with qubit `0` on the left. `shots` defaults to `1000` and must be a positive integer.
 
 Pass `qubits` to measure a subset. Select at least one qubit and provide distinct, zero-based indices. The bits follow the order you pass, so `qubits=(2, 0)` puts `q2` on the left and `q0` on the right. The probabilities of unselected qubits are summed out.
 
@@ -87,7 +87,26 @@ Pass `qubits` to measure a subset. Select at least one qubit and provide distinc
 
 `circuit.optimize()` returns a new circuit with adjacent pairs of `H`, `X`, or `CNOT` removed when their qubits match, including the control and target order for `CNOT`. Canceling a pair can expose another pair. Run `python -m examples.circuit_optimization` to compare the ASCII diagrams and measurement probabilities.
 
-`circuit.trace()` yields a `TraceStep` after each gate, starting from the all-zero state. Each step contains the gate name (`gate`), the target indices (`qubits`), and independent snapshots of the computational-basis `amplitudes` and `probabilities`.
+### Mid-circuit measurements
+
+`add_measurement(qubit, bit=...)` collapses the selected qubit and writes the outcome to a classical bit during execution. The bit index defaults to the qubit index. `add_conditional_gate()` applies a gate when the latest value of a previously written bit matches `value`, which defaults to `1`.
+
+```python
+from qore import H, X, QuantumCircuit
+
+dynamic = QuantumCircuit(2)
+dynamic.add_gate(H, qubit=0)
+dynamic.add_measurement(0, bit=0)
+dynamic.add_conditional_gate(X, qubit=1, bit=0)
+state, bits = dynamic.run_with_measurements()
+print(bits)  # {0: 0} or {0: 1}
+```
+
+`run()` returns the final quantum state from one execution. `run_with_measurements()` also returns the latest values of the classical bits. Composed circuits share classical bit indices, and `compose(qubits=...)` remaps the quantum wires. Run `python -m examples.teleportation` to see the corrections and verify the recovered state by fidelity.
+
+### Circuit inspection
+
+`circuit.trace()` yields a `TraceStep` after each operation, starting from the all-zero state. Each step contains its name (`gate`), the target indices (`qubits`), and independent snapshots of the computational-basis `amplitudes` and `probabilities`. For a measurement, `measurement` is `(bit, outcome)`. A skipped conditional gate has `applied=False`.
 
 ```python
 for step in circuit.trace():
@@ -96,7 +115,7 @@ for step in circuit.trace():
 
 Run `python -m examples.grover_search --trace` to see the amplitude changes after each gate, including the oracle's sign flip on `11`.
 
-`circuit.inject_bit_flip(after_gate=2, qubit=0)` returns a new circuit with an `X` on `q0` immediately after the second gate. Gate numbers start at 1 and refer to the original circuit's order.
+`circuit.inject_bit_flip(after_gate=2, qubit=0)` returns a new circuit with an `X` on `q0` immediately after the second operation. Position numbers start at 1 and include measurements and conditional gates.
 
 `circuit.sweep(2, angles, gate_factory=RZ)` replaces the second gate with `RZ(angle)` for each angle and yields `(angle, final_state)` in input order. The replacements use the original gate's qubits and leave the source circuit unchanged. Run `python -m examples.phase_interference --sweep` to compare the result with `sin²(theta/2)`.
 

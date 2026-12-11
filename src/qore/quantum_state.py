@@ -187,6 +187,22 @@ class QuantumState:
 
         return result
 
+    def measure_qubit(self, qubit: int) -> int:
+        """Measure one qubit in the computational basis and collapse its branch."""
+        if isinstance(qubit, bool) or not isinstance(qubit, (int, np.integer)):
+            raise TypeError("Qubit index must be an integer.")
+        if not 0 <= qubit < self.num_qubits:
+            raise IndexError(f"Qubit index must be between 0 and {self.num_qubits - 1}.")
+
+        stride = 2 ** (self.num_qubits - int(qubit) - 1)
+        weights = self.probabilities.reshape(-1, 2, stride).sum(axis=(0, 2))
+        result = int(np.random.choice(2, p=weights / weights.sum()))
+        collapsed = self.state.copy().reshape(-1, 2, stride)
+        collapsed[:, 1 - result, :] = 0
+        collapsed[:, result, :] /= np.sqrt(weights[result])
+        self.state = collapsed.ravel()
+        return result
+
     def __repr__(self) -> str:
         return (
             f"QuantumState("

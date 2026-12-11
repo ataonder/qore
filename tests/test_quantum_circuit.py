@@ -71,6 +71,75 @@ def test_trace_of_empty_circuit_has_no_steps():
     assert list(QuantumCircuit(1).trace()) == []
 
 
+def test_conditions_use_the_latest_measurement_and_can_check_for_zero():
+    circuit = QuantumCircuit(2)
+    circuit.add_gate(X)
+    circuit.add_measurement(0, bit=5)
+    circuit.add_conditional_gate(X, qubit=0, bit=5)
+    circuit.add_measurement(0, bit=5)
+    circuit.add_conditional_gate(X, qubit=1, bit=5)
+    circuit.add_conditional_gate(X, qubit=1, bit=5, value=0)
+
+    state, bits = circuit.run_with_measurements()
+
+    assert bits == {5: 0}
+    np.testing.assert_array_equal(state.state, [0, 1, 0, 0])
+    steps = list(circuit.trace())
+    assert [step.measurement for step in steps if step.measurement is not None] == [(5, 1), (5, 0)]
+    assert [step.applied for step in steps] == [True, True, True, True, False, True]
+    assert "[M->c5]" in circuit.draw()
+    assert "[X|c5=0]" in circuit.draw()
+
+
+def test_dynamic_sample_executes_measurements_again_for_each_shot(monkeypatch):
+    circuit = QuantumCircuit(2)
+    circuit.add_gate(H)
+    circuit.add_measurement(0)
+    circuit.add_conditional_gate(X, qubit=1, bit=0)
+    results = iter((0, 1))
+
+    def choose(size, p):
+        assert size == 2
+        if np.allclose(p, [0.5, 0.5]):
+            return next(results)
+        return p.argmax()
+
+    monkeypatch.setattr(np.random, "choice", choose)
+    assert circuit.sample(shots=2, qubits=(1,)) == {"0": 1, "1": 1}
+
+
+def test_compose_remaps_dynamic_wires_and_preserves_classical_bits():
+    preparation = QuantumCircuit(3)
+    preparation.add_gate(X, qubit=2)
+    dynamic = QuantumCircuit(2)
+    dynamic.add_measurement(0, bit=7)
+    dynamic.add_conditional_gate(X, qubit=1, bit=7)
+
+    composed = preparation.compose(dynamic, qubits=(2, 0)).optimize()
+    state, bits = composed.run_with_measurements()
+
+    assert bits == {7: 1}
+    assert state.probabilities.argmax() == 0b101
+    with pytest.raises(ValueError, match="unitary inverse"):
+        composed.inverse()
+
+
+def test_dynamic_operations_validate_measurement_and_condition():
+    circuit = QuantumCircuit(1)
+    with pytest.raises(IndexError):
+        circuit.add_measurement(1)
+    with pytest.raises(ValueError, match="nonnegative"):
+        circuit.add_measurement(0, bit=-1)
+    with pytest.raises(ValueError, match="measured before"):
+        circuit.add_conditional_gate(X, bit=0)
+
+    circuit.add_measurement(0)
+    with pytest.raises(ValueError, match="0 or 1"):
+        circuit.add_conditional_gate(X, bit=0, value=2)
+    with pytest.raises(ValueError, match="no gate parameter"):
+        list(circuit.sweep(1, [0], gate_factory=RZ))
+
+
 def test_inject_bit_flip_inserts_x_at_the_selected_position():
     circuit = QuantumCircuit(2)
     circuit.add_gate(X, qubit=0)

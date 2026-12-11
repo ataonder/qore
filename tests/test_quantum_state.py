@@ -6,6 +6,23 @@ from qore import QuantumState
 from qore import X, H, CNOT, CZ, SWAP
 
 
+@pytest.mark.parametrize("outcome", [0, 1])
+def test_measure_qubit_preserves_coherence_in_the_selected_branch(monkeypatch, outcome):
+    amplitudes = np.array([1, 1j, 1, -1j]) / 2
+    state = QuantumState(2, state=amplitudes)
+
+    def choose(size, p):
+        assert size == 2
+        np.testing.assert_allclose(p, [0.5, 0.5])
+        return outcome
+
+    monkeypatch.setattr(np.random, "choice", choose)
+    assert state.measure_qubit(0) == outcome
+    expected = [1, 1j, 0, 0] if outcome == 0 else [0, 0, 1, -1j]
+    np.testing.assert_allclose(state.state, np.array(expected) / np.sqrt(2))
+    np.testing.assert_array_equal(amplitudes, np.array([1, 1j, 1, -1j]) / 2)
+
+
 def test_expectation_uses_qubit_order_and_supports_identity():
     state = QuantumState(2, state=[0, 1, 0, 0])
 
