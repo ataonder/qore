@@ -6,6 +6,44 @@ from qore import QuantumState
 from qore import X, H, CNOT, CZ, SWAP
 
 
+def test_expectation_uses_qubit_order_and_supports_identity():
+    state = QuantumState(2, state=[0, 1, 0, 0])
+
+    assert state.expectation("ZI") == pytest.approx(1)
+    assert state.expectation("IZ") == pytest.approx(-1)
+    assert state.expectation("II") == pytest.approx(1)
+    assert state.expectation("XI") == pytest.approx(0)
+
+
+def test_expectation_supports_complex_y_without_mutating_the_state():
+    amplitudes = np.array([1, 1j]) / np.sqrt(2)
+    state = QuantumState(1, state=amplitudes.copy())
+
+    assert state.expectation("Y") == pytest.approx(1)
+    np.testing.assert_array_equal(state.state, amplitudes)
+
+
+def test_expectation_distinguishes_ghz_relative_phases():
+    plus = QuantumState(3, state=np.array([1, 0, 0, 0, 0, 0, 0, 1]) / np.sqrt(2))
+    minus = QuantumState(3, state=np.array([1, 0, 0, 0, 0, 0, 0, -1]) / np.sqrt(2))
+
+    np.testing.assert_array_equal(plus.probabilities, minus.probabilities)
+    assert plus.expectation("XXX") == pytest.approx(1)
+    assert minus.expectation("XXX") == pytest.approx(-1)
+    assert plus.expectation("XYY") == pytest.approx(-1)
+
+
+@pytest.mark.parametrize("pauli", ["", "XY", "Q", "x"])
+def test_expectation_rejects_invalid_pauli_strings(pauli):
+    with pytest.raises(ValueError):
+        QuantumState(1).expectation(pauli)
+
+
+def test_expectation_requires_a_string():
+    with pytest.raises(TypeError):
+        QuantumState(1).expectation(["X"])
+
+
 def test_initial_state():
     state = QuantumState(1)
 

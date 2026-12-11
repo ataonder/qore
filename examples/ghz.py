@@ -1,4 +1,4 @@
-from qore import CNOT, H, QuantumCircuit
+from qore import CNOT, H, Z, QuantumCircuit
 
 
 if __name__ == "__main__":
@@ -25,3 +25,11 @@ if __name__ == "__main__":
         bits = bit * 3
         print(f"{'50%':>8} {bit:>10} {single_counts.get(bit, 0):>8} "
               f"{bits:>10} {joint_counts.get(bits, 0):>8}")
+
+    phase_flip = QuantumCircuit(3)
+    phase_flip.add_gate(Z, qubit=0)
+    plus = circuit.run()
+    minus = circuit.compose(phase_flip).run()
+    print("\nA Z on q0 gives (|000> - |111>) / sqrt(2) with the same Z-basis probabilities.")
+    print(f"GHZ+ <XXX> = {plus.expectation('XXX'):+.1f}")
+    print(f"GHZ- <XXX> = {minus.expectation('XXX'):+.1f}")

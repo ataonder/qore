@@ -55,6 +55,8 @@ print(format(result, "02b"))  # 00 or 11
 
 Qubit indices start at zero, with qubit `0` corresponding to the leftmost bit. In the `CNOT` call, `(0, 1)` selects qubit `0` as the control and qubit `1` as the target. `QuantumState.measure()` measures all qubits, returns the sampled basis state's integer index, and collapses the state to that outcome. `Qubit.measure()` measures a single qubit and returns `0` or `1`.
 
+`state.expectation("ZI")` gives the exact expectation value of `Z` on `q0` for a two-qubit state. Provide one of `I`, `X`, `Y`, or `Z` per qubit in index order. Run `python -m examples.ghz` to see how `XXX` distinguishes the two GHZ phases.
+
 ### Quantum circuits
 
 Add gates in execution order. Each call to `run()` starts from `|00⟩` for this two-qubit circuit and returns a fresh `QuantumState` that you can inspect or measure.

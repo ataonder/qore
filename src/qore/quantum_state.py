@@ -2,6 +2,10 @@ import numpy as np
 
 from .qubit import Qubit
 from .gate import Gate
+from .gates import X, Y, Z
+
+
+_PAULI_GATES = {"X": X, "Y": Y, "Z": Z}
 
 
 def _validate_num_qubits(num_qubits: int) -> None:
@@ -97,6 +101,19 @@ class QuantumState:
     @property
     def probabilities(self) -> np.ndarray:
         return np.abs(self.state) ** 2
+
+    def expectation(self, pauli: str) -> float:
+        """Return the expectation of a Pauli string in q0-to-qN order."""
+        if not isinstance(pauli, str):
+            raise TypeError("The Pauli observable must be a string.")
+        if len(pauli) != self.num_qubits or any(symbol not in "IXYZ" for symbol in pauli):
+            raise ValueError("Provide one I, X, Y, or Z per qubit.")
+
+        transformed = QuantumState(self.num_qubits, self.state.copy())
+        for qubit, symbol in enumerate(pauli):
+            if symbol != "I":
+                transformed.apply_gate(_PAULI_GATES[symbol], qubit=qubit)
+        return float(np.vdot(self.state, transformed.state).real)
 
     def apply_gate(self, gate: Gate, qubit: int = 0, qubits: tuple[int, ...] | None = None) -> None:
         if qubits is None:
