@@ -96,6 +96,8 @@ Run `python -m examples.grover_search --trace` to see the amplitude changes afte
 
 `circuit.inject_bit_flip(after_gate=2, qubit=0)` returns a new circuit with an `X` on `q0` immediately after the second gate. Gate numbers start at 1 and refer to the original circuit's order.
 
+`circuit.sweep(2, angles, gate_factory=RZ)` replaces the second gate with `RZ(angle)` for each angle and yields `(angle, final_state)` in input order. The replacements use the original gate's qubits and leave the source circuit unchanged. Run `python -m examples.phase_interference --sweep` to compare the result with `sin²(theta/2)`.
+
 Run `python -m examples.bell` to sample a Bell state or `python -m examples.deutsch_jozsa` to compare the counts for constant and balanced functions.
 
 Two examples compare probabilities derived from gate operations with simulator probabilities and sample counts:

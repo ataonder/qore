@@ -1,4 +1,4 @@
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -52,17 +52,38 @@ class QuantumCircuit:
 
     def inject_bit_flip(self, after_gate: int, qubit: int) -> "QuantumCircuit":
         """Return a new circuit with an X after the given one-based gate number."""
-        if isinstance(after_gate, bool) or not isinstance(after_gate, (int, np.integer)):
-            raise TypeError("Gate number must be an integer.")
-        if not 1 <= after_gate <= len(self._operations):
-            raise IndexError("Gate number must identify an existing gate, starting at 1.")
+        position = self._gate_index(after_gate) + 1
         (target,) = self._qubit_indices((qubit,))
 
         injected = QuantumCircuit(self.num_qubits)
-        injected._operations.extend(self._operations[:after_gate])
+        injected._operations.extend(self._operations[:position])
         injected.add_gate(X, qubit=target)
-        injected._operations.extend(self._operations[after_gate:])
+        injected._operations.extend(self._operations[position:])
         return injected
+
+    def sweep(
+        self, gate_number: int, values: Iterable[float], *, gate_factory: Callable[[float], Gate]
+    ) -> Iterator[tuple[float, QuantumState]]:
+        """Yield (value, final state) for replacements at a one-based gate number."""
+        index = self._gate_index(gate_number)
+        if not callable(gate_factory):
+            raise TypeError("The gate factory must be callable.")
+
+        swept = QuantumCircuit(self.num_qubits)
+        swept._operations = self._operations.copy()
+        _, qubits = swept._operations[index]
+        for value in values:
+            replacement = gate_factory(value)
+            _validate_gate_targets(replacement, qubits, self.num_qubits)
+            swept._operations[index] = (replacement, qubits)
+            yield value, swept.run()
+
+    def _gate_index(self, gate_number: int) -> int:
+        if isinstance(gate_number, bool) or not isinstance(gate_number, (int, np.integer)):
+            raise TypeError("Gate number must be an integer.")
+        if not 1 <= gate_number <= len(self._operations):
+            raise IndexError("Gate number must identify an existing gate, starting at 1.")
+        return int(gate_number) - 1
 
     def inverse(self) -> "QuantumCircuit":
         """Return a circuit with the adjoint gates applied in reverse order."""

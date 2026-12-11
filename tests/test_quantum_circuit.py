@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from qore import CCX, CNOT, CZ, H, S, SWAP, X, Gate, QuantumCircuit, QuantumState
+from qore import CCX, CNOT, CZ, H, RZ, S, SWAP, X, Gate, QuantumCircuit, QuantumState
 
 
 def test_empty_circuit_returns_zero_state():
@@ -109,6 +109,47 @@ def test_inject_bit_flip_rejects_invalid_positions(after_gate, qubit, error):
 def test_inject_bit_flip_requires_an_existing_gate():
     with pytest.raises(IndexError):
         QuantumCircuit(1).inject_bit_flip(after_gate=1, qubit=0)
+
+
+def test_sweep_runs_fresh_states_in_order_and_keeps_the_original_gate():
+    circuit = QuantumCircuit(1)
+    circuit.add_gate(H)
+    circuit.add_gate(RZ(np.pi / 3))
+    circuit.add_gate(H)
+    angles = [np.pi, 0, np.pi / 2, 0]
+
+    results = list(circuit.sweep(2, iter(angles), gate_factory=RZ))
+
+    assert [angle for angle, _ in results] == angles
+    np.testing.assert_allclose(
+        [state.probabilities[1] for _, state in results], [1, 0, 0.5, 0], atol=1e-12
+    )
+    results[1][1].state[:] = 0
+    np.testing.assert_allclose(results[3][1].probabilities, [1, 0], atol=1e-12)
+    np.testing.assert_allclose(circuit.run().probabilities, [0.75, 0.25])
+
+
+def test_sweep_preserves_operand_order_when_replacing_a_gate():
+    circuit = QuantumCircuit(2)
+    circuit.add_gate(X, qubit=1)
+    circuit.add_gate(SWAP, qubits=(1, 0))
+
+    (_, state), = circuit.sweep(2, [0], gate_factory=lambda _: CNOT)
+
+    np.testing.assert_array_equal(state.probabilities, [0, 0, 0, 1])
+
+
+def test_sweep_validates_position_and_gate_factory():
+    circuit = QuantumCircuit(1)
+    circuit.add_gate(H)
+
+    assert list(circuit.sweep(1, [], gate_factory=RZ)) == []
+    with pytest.raises(IndexError):
+        list(circuit.sweep(2, [0], gate_factory=RZ))
+    with pytest.raises(TypeError):
+        list(circuit.sweep(1, [0], gate_factory=H))
+    with pytest.raises(ValueError):
+        list(circuit.sweep(1, [0], gate_factory=lambda _: CNOT))
 
 
 def test_inverse_reverses_order_and_conjugates_phase():

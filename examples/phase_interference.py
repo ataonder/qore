@@ -1,9 +1,13 @@
+from argparse import ArgumentParser
 from math import cos, pi, sin
 
 from qore import H, RZ, QuantumCircuit
 
 
 if __name__ == "__main__":
+    parser = ArgumentParser(description="Compare phase-interference theory and simulation.")
+    parser.add_argument("--sweep", action="store_true", help="scan the RZ angle from 0 to 2*pi")
+    args = parser.parse_args()
     theta = pi / 3
     shots = 1000
 
@@ -28,3 +32,11 @@ if __name__ == "__main__":
     for index, (expected, simulated) in enumerate(zip(theory, simulation, strict=True)):
         bits = str(index)
         print(f"{bits:<5} {expected:>10.6f} {simulated:>12.6f} {counts.get(bits, 0):>15}")
+
+    if args.sweep:
+        print("\nRZ angle sweep")
+        print(f"{'Angle / pi':>10} {'Theory P(1)':>14} {'Simulated P(1)':>16}")
+        angles = (step * pi / 4 for step in range(9))
+        for angle, state in circuit.sweep(2, angles, gate_factory=RZ):
+            expected = sin(angle / 2) ** 2
+            print(f"{angle / pi:>10.2f} {expected:>14.6f} {state.probabilities[1]:>16.6f}")
