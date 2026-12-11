@@ -71,6 +71,46 @@ def test_trace_of_empty_circuit_has_no_steps():
     assert list(QuantumCircuit(1).trace()) == []
 
 
+def test_inject_bit_flip_inserts_x_at_the_selected_position():
+    circuit = QuantumCircuit(2)
+    circuit.add_gate(X, qubit=0)
+    circuit.add_gate(CNOT, qubits=(0, 1))
+
+    before_cnot = circuit.inject_bit_flip(after_gate=1, qubit=0)
+    after_cnot = circuit.inject_bit_flip(after_gate=2, qubit=0)
+
+    assert [(step.gate, step.qubits) for step in before_cnot.trace()] == [
+        ("X", (0,)), ("X", (0,)), ("CNOT", (0, 1)),
+    ]
+    assert before_cnot.sample(shots=3) == {"00": 3}
+    assert after_cnot.sample(shots=3) == {"01": 3}
+    assert circuit.sample(shots=3) == {"11": 3}
+
+
+@pytest.mark.parametrize(
+    ("after_gate", "qubit", "error"),
+    [
+        (0, 0, IndexError),
+        (2, 0, IndexError),
+        (True, 0, TypeError),
+        (1.5, 0, TypeError),
+        (1, 1, IndexError),
+        (1, True, TypeError),
+    ],
+)
+def test_inject_bit_flip_rejects_invalid_positions(after_gate, qubit, error):
+    circuit = QuantumCircuit(1)
+    circuit.add_gate(H)
+
+    with pytest.raises(error):
+        circuit.inject_bit_flip(after_gate=after_gate, qubit=qubit)
+
+
+def test_inject_bit_flip_requires_an_existing_gate():
+    with pytest.raises(IndexError):
+        QuantumCircuit(1).inject_bit_flip(after_gate=1, qubit=0)
+
+
 def test_inverse_reverses_order_and_conjugates_phase():
     circuit = QuantumCircuit(2)
     circuit.add_gate(S)

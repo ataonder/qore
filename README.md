@@ -92,6 +92,8 @@ for step in circuit.trace():
 
 Run `python -m examples.grover_search --trace` to see the amplitude changes after each gate, including the oracle's sign flip on `11`.
 
+`circuit.inject_bit_flip(after_gate=2, qubit=0)` returns a new circuit with an `X` on `q0` immediately after the second gate. Gate numbers start at 1 and refer to the original circuit's order.
+
 Run `python -m examples.bell` to sample a Bell state or `python -m examples.deutsch_jozsa` to compare the counts for constant and balanced functions.
 
 Two examples compare probabilities derived from gate operations with simulator probabilities and sample counts:
@@ -99,7 +101,7 @@ Two examples compare probabilities derived from gate operations with simulator p
 - `python -m examples.phase_interference` shows how a phase rotation changes measurement probabilities after a Hadamard gate.
 - `python -m examples.three_qubit_correlation` shows how a CNOT correlates two qubits while a third qubit remains independent.
 
-Run `python -m examples.bit_flip_code` to see three-qubit bit-flip encoding, an injected error, and recovery of the logical qubit using `CCX` and partial measurement.
+Run `python -m examples.bit_flip_code` to compare the syndromes and logical measurement counts for an injected `X` error on each of the three qubits.
 
 ## Roadmap
 

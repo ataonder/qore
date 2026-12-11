@@ -4,7 +4,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from .gate import Gate
-from .gates import CCX, CNOT, CZ, SWAP
+from .gates import CCX, CNOT, CZ, SWAP, X
 from .quantum_state import QuantumState, _validate_gate_targets, _validate_num_qubits
 
 
@@ -49,6 +49,20 @@ class QuantumCircuit:
         for gate, qubits in self._operations:
             state.apply_gate(gate, qubits=qubits)
             yield TraceStep(gate.name, qubits, state.state.copy(), state.probabilities)
+
+    def inject_bit_flip(self, after_gate: int, qubit: int) -> "QuantumCircuit":
+        """Return a new circuit with an X after the given one-based gate number."""
+        if isinstance(after_gate, bool) or not isinstance(after_gate, (int, np.integer)):
+            raise TypeError("Gate number must be an integer.")
+        if not 1 <= after_gate <= len(self._operations):
+            raise IndexError("Gate number must identify an existing gate, starting at 1.")
+        (target,) = self._qubit_indices((qubit,))
+
+        injected = QuantumCircuit(self.num_qubits)
+        injected._operations.extend(self._operations[:after_gate])
+        injected.add_gate(X, qubit=target)
+        injected._operations.extend(self._operations[after_gate:])
+        return injected
 
     def inverse(self) -> "QuantumCircuit":
         """Return a circuit with the adjoint gates applied in reverse order."""

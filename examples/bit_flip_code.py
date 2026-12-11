@@ -1,35 +1,42 @@
-from qore import CCX, CNOT, X, QuantumCircuit
+from qore import CCX, CNOT, QuantumCircuit
 
 
-def build_circuit() -> QuantumCircuit:
+def build_circuit(error_qubit: int = 1) -> QuantumCircuit:
     circuit = QuantumCircuit(3)
 
     # Encode the logical qubit q0 into q1 and q2.
     circuit.add_gate(CNOT, qubits=(0, 1))
     circuit.add_gate(CNOT, qubits=(0, 2))
 
-    # Introduce a single bit flip on q1.
-    circuit.add_gate(X, qubit=1)
-
     # Decode into q0 and the two syndrome bits, then correct q0 if needed.
     circuit.add_gate(CNOT, qubits=(0, 1))
     circuit.add_gate(CNOT, qubits=(0, 2))
     circuit.add_gate(CCX, qubits=(1, 2, 0))
-    return circuit
+    return circuit.inject_bit_flip(after_gate=2, qubit=error_qubit)
 
 
 if __name__ == "__main__":
     shots = 1000
-    circuit = build_circuit()
+    cases = [
+        (qubit, syndrome, build_circuit(qubit))
+        for qubit, syndrome in enumerate(("11", "10", "01"))
+    ]
 
-    print("Three-qubit bit-flip code with an error on q1")
-    print(circuit)
+    print("Three-qubit bit-flip code")
+    for qubit, _, circuit in cases:
+        print(f"\nX on q{qubit} after encoding")
+        print(circuit)
     print()
-    print("Theory (bit order q0 q1 q2): |000> -> |000> -> |010> -> |010> -> |010>")
-    print("Stages: initial state, encoding, error, decoding, correction.")
-    print("The syndrome q1q2 is 10, so the two CCX controls are not both 1.")
-    print("The final state is |010>, giving P(q0 = 0) = 1.")
+    print("The logical input is |0>. After decoding, q1 and q2 hold the error syndrome.")
+    print("An error on q0 gives syndrome 11, so CCX flips q0 back to 0.")
+    print("An error on q1 or q2 gives syndrome 10 or 01. CCX leaves q0 at 0.")
+    print("The simulated basis states below are in q0 q1 q2 order.")
 
-    probabilities = circuit.run().probabilities
-    print(f"Simulation probabilities (000 through 111): {probabilities}")
-    print(f"Only q0 ({shots} shots): {circuit.sample(shots=shots, qubits=(0,))}")
+    print(f"\n{'Error':<7} {'Syndrome':<10} {'Theory':<8} {'Simulation':<12}"
+          f" q0 counts ({shots} shots)")
+    for qubit, syndrome, circuit in cases:
+        error = f"X(q{qubit})"
+        expected = f"0{syndrome}"
+        simulated = format(circuit.run().probabilities.argmax(), "03b")
+        counts = circuit.sample(shots=shots, qubits=(0,))
+        print(f"{error:<7} {syndrome:<10} {expected:<8} {simulated:<12} {counts}")
