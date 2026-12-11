@@ -181,6 +181,58 @@ def test_inverse_of_empty_circuit_is_a_new_empty_circuit():
     np.testing.assert_array_equal(inverted.run().state, [1, 0, 0, 0])
 
 
+@pytest.mark.parametrize(("gate", "qubits"), [(H, (0,)), (X, (1,)), (CNOT, (1, 0))])
+def test_optimize_cancels_consecutive_pairs(gate, qubits):
+    circuit = QuantumCircuit(2)
+    circuit.add_gate(gate, qubits=qubits)
+    circuit.add_gate(gate, qubits=qubits)
+
+    optimized = circuit.optimize()
+
+    assert optimized is not circuit
+    assert list(optimized.trace()) == []
+    assert len(list(circuit.trace())) == 2
+    np.testing.assert_allclose(optimized.run().state, circuit.run().state, atol=1e-12)
+
+
+def test_optimize_cancels_newly_adjacent_pairs_and_preserves_the_result():
+    circuit = QuantumCircuit(2)
+    circuit.add_gate(X, qubit=1)
+    circuit.add_gate(H)
+    circuit.add_gate(H)
+    circuit.add_gate(X, qubit=1)
+    circuit.add_gate(H)
+    circuit.add_gate(CNOT, qubits=(0, 1))
+
+    optimized = circuit.optimize()
+
+    assert [(step.gate, step.qubits) for step in optimized.trace()] == [
+        ("H", (0,)), ("CNOT", (0, 1)),
+    ]
+    np.testing.assert_allclose(optimized.run().state, circuit.run().state, atol=1e-12)
+
+
+def test_optimize_keeps_different_targets_reversed_controls_and_other_gates():
+    circuit = QuantumCircuit(2)
+    circuit.add_gate(H, qubit=0)
+    circuit.add_gate(H, qubit=1)
+    circuit.add_gate(X)
+    circuit.add_gate(S)
+    circuit.add_gate(X)
+    circuit.add_gate(CNOT, qubits=(0, 1))
+    circuit.add_gate(CNOT, qubits=(1, 0))
+    circuit.add_gate(CZ, qubits=(0, 1))
+    circuit.add_gate(CZ, qubits=(0, 1))
+    custom = Gate("H", S.matrix)
+    circuit.add_gate(custom)
+    circuit.add_gate(custom)
+
+    optimized = circuit.optimize()
+
+    assert optimized.draw() == circuit.draw()
+    np.testing.assert_array_equal(optimized.run().state, circuit.run().state)
+
+
 def test_compose_appends_a_smaller_circuit_on_the_leading_wires():
     circuit = QuantumCircuit(2)
     circuit.add_gate(CNOT, qubits=(0, 1))

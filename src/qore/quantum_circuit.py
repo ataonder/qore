@@ -4,7 +4,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from .gate import Gate
-from .gates import CCX, CNOT, CZ, SWAP, X
+from .gates import CCX, CNOT, CZ, H, SWAP, X
 from .quantum_state import QuantumState, _validate_gate_targets, _validate_num_qubits
 
 
@@ -95,6 +95,19 @@ class QuantumCircuit:
                 inverse_gate = Gate(f"{gate.name}^dagger", adjoint)
             inverted.add_gate(inverse_gate, qubits=qubits)
         return inverted
+
+    def optimize(self) -> "QuantumCircuit":
+        """Return a new circuit with adjacent H, X, and CNOT pairs canceled."""
+        optimized = QuantumCircuit(self.num_qubits)
+        remaining = optimized._operations
+        for gate, qubits in self._operations:
+            if remaining and (gate is H or gate is X or gate is CNOT):
+                previous_gate, previous_qubits = remaining[-1]
+                if previous_gate is gate and previous_qubits == qubits:
+                    remaining.pop()
+                    continue
+            remaining.append((gate, qubits))
+        return optimized
 
     def compose(
         self, other: "QuantumCircuit", *, qubits: Sequence[int] | None = None

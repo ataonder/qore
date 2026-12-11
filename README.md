@@ -85,6 +85,8 @@ Pass `qubits` to measure a subset. Select at least one qubit and provide distinc
 
 `circuit.compose(other)` returns a new circuit that runs `circuit` first and then `other`. By default the wire indices stay the same. For a two-qubit subcircuit, `circuit.compose(other, qubits=(2, 0))` maps its first wire to `q2` and its second wire to `q0`. Composing a circuit with its inverse, as in `circuit.compose(circuit.inverse())`, returns the initial state when run.
 
+`circuit.optimize()` returns a new circuit with adjacent pairs of `H`, `X`, or `CNOT` removed when their qubits match, including the control and target order for `CNOT`. Canceling a pair can expose another pair. Run `python -m examples.circuit_optimization` to compare the ASCII diagrams and measurement probabilities.
+
 `circuit.trace()` yields a `TraceStep` after each gate, starting from the all-zero state. Each step contains the gate name (`gate`), the target indices (`qubits`), and independent snapshots of the computational-basis `amplitudes` and `probabilities`.
 
 ```python
