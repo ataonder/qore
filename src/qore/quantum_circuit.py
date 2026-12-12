@@ -3,7 +3,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from ._validation import validate_num_qubits, validate_qubit_index
+from ._validation import validate_num_qubits, validate_qubit_indices
 from .gate import Gate
 from .gates import CCX, CNOT, CZ, H, SWAP, X
 from .noise import NoiseModel
@@ -246,13 +246,7 @@ class QuantumCircuit:
         return composed
 
     def _qubit_indices(self, qubits: Sequence[int]) -> tuple[int, ...]:
-        if not isinstance(qubits, Sequence) or isinstance(qubits, (str, bytes, bytearray)):
-            raise TypeError("Qubits must be a sequence of indices.")
-
-        indices = tuple(validate_qubit_index(index, self.num_qubits) for index in qubits)
-        if len(set(indices)) != len(indices):
-            raise ValueError("Qubit indices must be unique.")
-        return indices
+        return validate_qubit_indices(qubits, self.num_qubits)
 
     def sample(
         self, shots: int = 1000, *, qubits: Sequence[int] | None = None,

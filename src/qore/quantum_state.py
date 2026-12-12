@@ -1,6 +1,13 @@
+from collections.abc import Sequence
+
 import numpy as np
 
-from ._validation import validate_num_qubits, validate_qubit_index, validated_amplitudes
+from ._validation import (
+    validate_num_qubits,
+    validate_qubit_index,
+    validate_qubit_indices,
+    validated_amplitudes,
+)
 from .qubit import Qubit
 from .gate import Gate
 from .gates import X, Y, Z
@@ -24,10 +31,7 @@ def _validate_gate_targets(
             f"but {len(qubits)} qubits were provided."
         )
 
-    indices = tuple(validate_qubit_index(index, num_qubits) for index in qubits)
-    if len(set(indices)) != len(indices):
-        raise ValueError("Qubit indices must be unique.")
-    return indices
+    return validate_qubit_indices(qubits, num_qubits)
 
 
 class QuantumState:
@@ -62,6 +66,49 @@ class QuantumState:
     @property
     def probabilities(self) -> np.ndarray:
         return np.abs(self.state) ** 2
+
+    def density_matrix(self) -> np.ndarray:
+        """Return the full density matrix |ψ⟩⟨ψ| in computational basis order."""
+        return np.outer(self.state, self.state.conj())
+
+    def _bipartition(self, qubits: Sequence[int]) -> np.ndarray:
+        """Group amplitudes by selected qubits (rows) and remaining qubits (columns)."""
+        indices = validate_qubit_indices(qubits, self.num_qubits)
+        if not indices:
+            raise ValueError("Select at least one qubit to analyze.")
+
+        tensor = self.state.reshape((2,) * self.num_qubits)
+        ordered = np.moveaxis(tensor, indices, range(len(indices)))
+        return ordered.reshape(2 ** len(indices), -1)
+
+    def reduced_density_matrix(self, qubits: Sequence[int]) -> np.ndarray:
+        """Trace out unselected qubits, keeping the supplied qubit order."""
+        amplitudes = self._bipartition(qubits)
+        return amplitudes @ amplitudes.conj().T
+
+    def _density_spectrum(self, qubits: Sequence[int] | None) -> np.ndarray:
+        if qubits is None:
+            return np.ones(1)
+        amplitudes = self._bipartition(qubits)
+        if amplitudes.shape[1] == 1:
+            return np.ones(1)
+
+        # Squared Schmidt coefficients give the spectrum without forming ρ.
+        weights = np.linalg.svd(amplitudes, compute_uv=False) ** 2
+        return weights / weights.sum()
+
+    def purity(self, qubits: Sequence[int] | None = None) -> float:
+        """Return Tr(ρ²) for the selected qubits or the full pure state."""
+        weights = self._density_spectrum(qubits)
+        return float(weights @ weights)
+
+    def entropy(self, qubits: Sequence[int] | None = None) -> float:
+        """Return the von Neumann entropy in bits for a subsystem or the full state."""
+        weights = self._density_spectrum(qubits)
+        positive = weights[weights > 0]
+        if positive.size == 1:
+            return 0.0
+        return float(-np.sum(positive * np.log2(positive)))
 
     def expectation(self, pauli: str) -> float:
         """Return the expectation of a Pauli string in q0-to-qN order."""

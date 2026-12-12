@@ -12,6 +12,7 @@ Currently, Qore provides:
 - Basic and parametric single-qubit gates
 - Multi-qubit gate application, including `CNOT`, `CZ`, `SWAP`, and `CCX` (Toffoli)
 - Computational-basis measurement with state collapse
+- Full and reduced density matrices, purity and von Neumann entropy
 - Sequential gate execution and repeated measurement with `QuantumCircuit`
 - Gate noise, damping and readout errors with `NoiseModel`
 - NumPy-based state manipulation
@@ -57,6 +58,27 @@ print(format(result, "02b"))  # 00 or 11
 Qubit indices start at zero, with qubit `0` corresponding to the leftmost bit. In the `CNOT` call, `(0, 1)` selects qubit `0` as the control and qubit `1` as the target. `QuantumState.measure()` measures all qubits, returns the sampled basis state's integer index, and collapses the state to that outcome. `Qubit.measure()` measures a single qubit and returns `0` or `1`.
 
 `state.expectation("ZI")` gives the exact expectation value of `Z` on `q0` for a two-qubit state. Provide one of `I`, `X`, `Y`, or `Z` per qubit in index order. Run `python -m examples.ghz` to see how `XXX` distinguishes the two GHZ phases.
+
+### Density matrices and entanglement
+
+A Bell pair is pure as a whole, but either qubit viewed alone is maximally mixed. You can inspect both without measuring or changing the state.
+
+```python
+from qore import CNOT, H, QuantumState
+
+state = QuantumState(2)
+state.apply_gate(H, qubit=0)
+state.apply_gate(CNOT, qubits=(0, 1))
+
+print(state.density_matrix())                     # 4 × 4 matrix for the pair
+print(state.reduced_density_matrix(qubits=(0,)))  # 2 × 2 identity divided by 2
+print(state.purity(), state.entropy())            # 1.0, 0.0 bits
+print(state.purity((0,)), state.entropy((0,)))    # 0.5, 1.0 bit
+```
+
+`reduced_density_matrix(qubits)` traces out all other qubits and keeps the selected qubits in the order given. Pass at least one distinct, zero-based index. The full density matrix has `4**n` entries for `n` qubits. Subsystem analysis works directly from the state vector and avoids allocating that full matrix.
+
+`purity()` computes Tr(ρ²) and `entropy()` computes the von Neumann entropy in bits. Both default to the full state. A `QuantumState` represents a single pure state, so these defaults give 1 and 0 even for a single noisy run. They describe that run only, without averaging over noise realizations.
 
 ### Quantum circuits
 
