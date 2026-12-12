@@ -1,8 +1,21 @@
 import numpy as np
+import pytest
 
-from qore import Qubit, QuantumState
+from qore import Gate, Qubit, QuantumState
 from qore import H, S, T, X, Y, Z, RX, RY, RZ, CNOT, CZ, SWAP, CCX
 
+
+def test_empty_gate_is_rejected_but_global_phase_is_valid():
+    with pytest.raises(ValueError):
+        Gate("empty", np.empty((0, 0)))
+    assert Gate("phase", [[1j]]).num_qubits == 0
+
+
+def test_gate_owns_its_matrix():
+    matrix = np.eye(2, dtype=np.complex128)
+    gate = Gate("identity", matrix)
+    matrix[:] = 0
+    np.testing.assert_array_equal(gate.matrix, np.eye(2))
 
 
 def test_h_gate():

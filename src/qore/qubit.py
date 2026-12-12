@@ -1,5 +1,6 @@
 import numpy as np
 
+from ._validation import validated_amplitudes
 from .gate import Gate
 from .gates import H
 
@@ -8,24 +9,7 @@ class Qubit:
         if state is None:
             state = [1, 0]
 
-        self.state = self._validate_state(state)
-
-    @staticmethod
-    def _validate_state(state):
-        state = np.asarray(state, dtype=np.complex128)
-
-        if state.ndim != 1:
-            raise ValueError("Qubit state must be a 1-dimensional vector.")
-
-        if state.shape[0] != 2:
-            raise ValueError("Qubit state must contain exactly 2 amplitudes.")
-
-        norm = np.sum(np.abs(state) ** 2)
-
-        if not np.isclose(norm, 1.0):
-            raise ValueError("Qubit state must be normalized.")
-
-        return state
+        self.state = validated_amplitudes(state, 2)
 
     @property
     def probabilities(self) -> np.ndarray:
@@ -38,10 +22,11 @@ class Qubit:
         self.state = gate.matrix @ self.state
 
     def set_state(self, state) -> None:
-        self.state = self._validate_state(state)
+        self.state = validated_amplitudes(state, 2)
 
     def measure(self) -> int:
-        result = int(np.random.choice([0, 1], p=self.probabilities))
+        probabilities = self.probabilities
+        result = int(np.random.choice(2, p=probabilities / probabilities.sum()))
 
         self.state = np.array(
             [1, 0] if result == 0 else [0, 1],

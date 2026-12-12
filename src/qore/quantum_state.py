@@ -1,5 +1,6 @@
 import numpy as np
 
+from ._validation import validate_num_qubits, validate_qubit_index, validated_amplitudes
 from .qubit import Qubit
 from .gate import Gate
 from .gates import X, Y, Z
@@ -8,19 +9,14 @@ from .gates import X, Y, Z
 _PAULI_GATES = {"X": X, "Y": Y, "Z": Z}
 
 
-def _validate_num_qubits(num_qubits: int) -> None:
-    if not isinstance(num_qubits, int) or num_qubits < 1:
-        raise ValueError("Number of qubits must be a positive integer.")
-
-
 def _validate_gate_targets(
     gate: Gate, qubits: tuple[int, ...], num_qubits: int
-) -> None:
+) -> tuple[int, ...]:
     if not isinstance(gate, Gate):
         raise TypeError("Gate must be a Gate instance.")
 
     if not isinstance(qubits, tuple):
-        raise TypeError("Qubits must be provided at tuple.")
+        raise TypeError("Qubits must be provided as a tuple.")
 
     if len(qubits) != gate.num_qubits:
         raise ValueError(
@@ -28,32 +24,22 @@ def _validate_gate_targets(
             f"but {len(qubits)} qubits were provided."
         )
 
-    for index in qubits:
-        if not isinstance(index, int):
-            raise TypeError("Qubit indices must be integer.")
-
-        if index < 0 or index >= num_qubits:
-            raise IndexError(f"Qubit index must be between 0 and {num_qubits - 1}.")
-
-    if len(set(qubits)) != len(qubits):
+    indices = tuple(validate_qubit_index(index, num_qubits) for index in qubits)
+    if len(set(indices)) != len(indices):
         raise ValueError("Qubit indices must be unique.")
+    return indices
 
 
 class QuantumState:
     def __init__(self, num_qubits: int, state=None) -> None:
-        _validate_num_qubits(num_qubits)
-
-        self.num_qubits = num_qubits
-        dimension = 2 ** num_qubits
+        self.num_qubits = validate_num_qubits(num_qubits)
+        dimension = 2 ** self.num_qubits
 
         if state is None:
-            state = np.zeros(
-                dimension,
-                dtype=np.complex128
-            )
-            state[0] = 1.0
-
-        self.state = self._validate_state(state)
+            self.state = np.zeros(dimension, dtype=np.complex128)
+            self.state[0] = 1.0
+        else:
+            self.state = validated_amplitudes(state, dimension)
 
     @classmethod
     def from_qubits(cls, *qubits: Qubit) -> "QuantumState":
@@ -70,33 +56,8 @@ class QuantumState:
 
         return cls(len(qubits), state)
 
-    def _validate_state(self, state):
-        state = np.asarray(state, dtype=np.complex128)
-
-        dimension = 2 ** self.num_qubits
-
-        if state.ndim != 1:
-            raise ValueError(
-                "Quantum state must be a 1-dimensional vector."
-            )
-
-        if state.shape[0] != dimension:
-            raise ValueError(
-                f"Quantum state must contain exactly "
-                f"{dimension} amplitudes."
-            )
-
-        norm = np.sum(np.abs(state) ** 2)
-
-        if not np.isclose(norm, 1.0):
-            raise ValueError(
-                "Quantum state must be normalized."
-            )
-
-        return state
-
     def set_state(self, state) -> None:
-        self.state = self._validate_state(state)
+        self.state = validated_amplitudes(state, 2 ** self.num_qubits)
 
     @property
     def probabilities(self) -> np.ndarray:
@@ -109,7 +70,7 @@ class QuantumState:
         if len(pauli) != self.num_qubits or any(symbol not in "IXYZ" for symbol in pauli):
             raise ValueError("Provide one I, X, Y, or Z per qubit.")
 
-        transformed = QuantumState(self.num_qubits, self.state.copy())
+        transformed = QuantumState(self.num_qubits, self.state)
         for qubit, symbol in enumerate(pauli):
             if symbol != "I":
                 transformed.apply_gate(_PAULI_GATES[symbol], qubit=qubit)
@@ -119,68 +80,30 @@ class QuantumState:
         if qubits is None:
             qubits = (qubit,)
 
-        _validate_gate_targets(gate, qubits, self.num_qubits)
+        qubits = _validate_gate_targets(gate, qubits, self.num_qubits)
 
-        if gate.num_qubits == 1:
+        if len(qubits) == 1:
+            # Each block contains the two rows mixed by this gate.
             stride = 2 ** (self.num_qubits - qubits[0] - 1)
-            step = stride * 2
-
-            for start in range(0, len(self.state), step):
-                for offset in range(stride):
-                    i = start + offset
-                    j = i + stride
-
-                    pair = self.state[[i, j]]
-                    self.state[[i, j]] = gate.matrix @ pair
-
+            if stride == 1:
+                # Adjacent pairs form a single matrix of row vectors.
+                pairs = self.state.reshape(-1, 2)
+                pairs[:] = pairs @ gate.matrix.T
+            else:
+                blocks = self.state.reshape(-1, 2, stride)
+                blocks[:] = gate.matrix @ blocks
             return
 
-        self._apply_multi_qubit_gate(gate, qubits)
-
-    def _apply_multi_qubit_gate(self, gate: Gate, qubits: tuple[int, ...]) -> None:
-        num_gate_qubits = gate.num_qubits
-        dimension = 2 ** num_gate_qubits
-
-        positions = [
-            self.num_qubits - 1 - qubit
-            for qubit in qubits
-        ]
-
-        selected_mask = 0
-
-        for position in positions:
-            selected_mask |= 1 << position
-
-        for base_index in range(len(self.state)):
-            # Process each combination only once.
-            if base_index & selected_mask:
-                continue
-
-            indices = []
-
-            for gate_index in range(dimension):
-                state_index = base_index
-
-                for gate_qubit, position in enumerate(positions):
-                    bit = (
-                        gate_index
-                        >> (num_gate_qubits - gate_qubit - 1)
-                    ) & 1
-
-                    state_index |= bit << position
-
-                indices.append(state_index)
-
-            vector = self.state[indices]
-            self.state[indices] = gate.matrix @ vector
+        # Bring the operands to the front in gate order. Each column then
+        # represents one assignment of the remaining qubits.
+        tensor = self.state.reshape((2,) * self.num_qubits)
+        operands = np.moveaxis(tensor, qubits, range(len(qubits)))
+        transformed = gate.matrix @ operands.reshape(gate.matrix.shape[0], -1)
+        operands[...] = transformed.reshape(operands.shape)
 
     def measure(self) -> int:
-        result = int(
-            np.random.choice(
-                len(self.state),
-                p=self.probabilities
-            )
-        )
+        probabilities = self.probabilities
+        result = int(np.random.choice(len(self.state), p=probabilities / probabilities.sum()))
 
         self.state = np.zeros_like(self.state)
         self.state[result] = 1.0
@@ -189,12 +112,8 @@ class QuantumState:
 
     def measure_qubit(self, qubit: int) -> int:
         """Measure one qubit in the computational basis and collapse its branch."""
-        if isinstance(qubit, bool) or not isinstance(qubit, (int, np.integer)):
-            raise TypeError("Qubit index must be an integer.")
-        if not 0 <= qubit < self.num_qubits:
-            raise IndexError(f"Qubit index must be between 0 and {self.num_qubits - 1}.")
-
-        stride = 2 ** (self.num_qubits - int(qubit) - 1)
+        qubit = validate_qubit_index(qubit, self.num_qubits)
+        stride = 2 ** (self.num_qubits - qubit - 1)
         weights = self.probabilities.reshape(-1, 2, stride).sum(axis=(0, 2))
         result = int(np.random.choice(2, p=weights / weights.sum()))
         collapsed = self.state.copy().reshape(-1, 2, stride)

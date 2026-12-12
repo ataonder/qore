@@ -3,9 +3,10 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from ._validation import validate_num_qubits, validate_qubit_index
 from .gate import Gate
 from .gates import CCX, CNOT, CZ, H, SWAP, X
-from .quantum_state import QuantumState, _validate_gate_targets, _validate_num_qubits
+from .quantum_state import QuantumState, _validate_gate_targets
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -39,8 +40,7 @@ class QuantumCircuit:
     """An ordered sequence of gates acting on a fixed number of qubits."""
 
     def __init__(self, num_qubits: int) -> None:
-        _validate_num_qubits(num_qubits)
-        self.num_qubits = num_qubits
+        self.num_qubits = validate_num_qubits(num_qubits)
         self._operations: list[tuple[_Operation, tuple[int, ...]]] = []
 
     def add_gate(
@@ -50,7 +50,7 @@ class QuantumCircuit:
         if qubits is None:
             qubits = (qubit,)
 
-        _validate_gate_targets(gate, qubits, self.num_qubits)
+        qubits = _validate_gate_targets(gate, qubits, self.num_qubits)
         self._operations.append((gate, qubits))
 
     def add_measurement(self, qubit: int, *, bit: int | None = None) -> None:
@@ -72,7 +72,7 @@ class QuantumCircuit:
 
         if qubits is None:
             qubits = (qubit,)
-        _validate_gate_targets(gate, qubits, self.num_qubits)
+        qubits = _validate_gate_targets(gate, qubits, self.num_qubits)
         self._operations.append((_ConditionalGate(gate, bit, int(value)), qubits))
 
     @staticmethod
@@ -224,15 +224,10 @@ class QuantumCircuit:
         if not isinstance(qubits, Sequence) or isinstance(qubits, (str, bytes, bytearray)):
             raise TypeError("Qubits must be a sequence of indices.")
 
-        indices = tuple(qubits)
-        for index in indices:
-            if isinstance(index, bool) or not isinstance(index, (int, np.integer)):
-                raise TypeError("Qubit indices must be integers.")
-            if not 0 <= index < self.num_qubits:
-                raise IndexError(f"Qubit index must be between 0 and {self.num_qubits - 1}.")
+        indices = tuple(validate_qubit_index(index, self.num_qubits) for index in qubits)
         if len(set(indices)) != len(indices):
             raise ValueError("Qubit indices must be unique.")
-        return tuple(map(int, indices))
+        return indices
 
     def sample(
         self, shots: int = 1000, *, qubits: Sequence[int] | None = None
@@ -248,22 +243,42 @@ class QuantumCircuit:
                 raise ValueError("Select at least one qubit to measure.")
             width = len(qubits)
 
-        if any(isinstance(op, _Measurement) for op, _ in self._operations):
-            counts = np.zeros(2 ** width, dtype=int)
-            for _ in range(shots):
-                probabilities = self._sample_probabilities(qubits)
-                result = np.random.choice(len(probabilities), p=probabilities)
-                counts[result] += 1
+        # All shots share the state immediately before the first measurement.
+        state = QuantumState(self.num_qubits)
+        for position, (operation, targets) in enumerate(self._operations):
+            if not isinstance(operation, Gate):
+                break
+            state.apply_gate(operation, qubits=targets)
         else:
-            counts = np.random.multinomial(shots, self._sample_probabilities(qubits))
+            probabilities = self._sample_probabilities(state, qubits)
+            counts = np.random.multinomial(shots, probabilities)
+            return self._format_counts(counts, width)
+
+        prepared = state.state.copy()
+        remaining = self._operations[position:]
+        counts = np.zeros(2 ** width, dtype=int)
+        for _ in range(shots):
+            state.state[:] = prepared
+            bits = {}
+            for operation, targets in remaining:
+                self._execute_operation(state, operation, targets, bits)
+            probabilities = self._sample_probabilities(state, qubits)
+            result = np.random.choice(len(probabilities), p=probabilities)
+            counts[result] += 1
+        return self._format_counts(counts, width)
+
+    @staticmethod
+    def _format_counts(counts: np.ndarray, width: int) -> dict[str, int]:
         return {
             format(index, f"0{width}b"): int(count)
             for index, count in enumerate(counts)
             if count
         }
 
-    def _sample_probabilities(self, qubits: tuple[int, ...] | None) -> np.ndarray:
-        probabilities = self.run().probabilities
+    def _sample_probabilities(
+        self, state: QuantumState, qubits: tuple[int, ...] | None
+    ) -> np.ndarray:
+        probabilities = state.probabilities
         if qubits is not None:
             # Each tensor axis represents the corresponding qubit, starting with q0.
             unmeasured = tuple(index for index in range(self.num_qubits) if index not in qubits)

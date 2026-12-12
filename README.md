@@ -77,7 +77,7 @@ print(circuit.sample(shots=1000, qubits=(0,)))  # e.g. {'0': 503, '1': 497}
 
 Use `circuit.draw()` to get the diagram as a string. Gates are drawn left to right, with qubit `0` on top. `@` marks a control of `CNOT`, `CZ`, or `CCX`, and `x` marks either end of a `SWAP`. For `CCX`, pass the two controls first and the target last, for example `qubits=(1, 2, 0)`. Other multi-qubit gates use numbered labels such as `[G:0]` to show their operand order.
 
-For a circuit made of gates, `sample()` simulates the circuit once and draws independent measurements from the final probabilities. Circuits with mid-circuit measurements execute afresh for each shot. By default `sample()` measures every qubit and returns counts for observed bitstrings with qubit `0` on the left. `shots` defaults to `1000` and must be a positive integer.
+For a circuit made of gates, `sample()` simulates the circuit once and draws independent measurements from the final probabilities. For mid-circuit measurements, it prepares the state up to the first measurement once, then runs the remaining operations independently for each shot. By default `sample()` measures every qubit and returns counts for observed bitstrings with qubit `0` on the left. `shots` defaults to `1000` and must be a positive integer.
 
 Pass `qubits` to measure a subset. Select at least one qubit and provide distinct, zero-based indices. The bits follow the order you pass, so `qubits=(2, 0)` puts `q2` on the left and `q0` on the right. The probabilities of unselected qubits are summed out.
 
@@ -138,7 +138,7 @@ Add `--sweep` to try each error after every gate and see the exact logical error
 - [X] Multi-qubit operations
 - [X] Measurement
 - [X] Quantum circuits
-- [ ] Circuit optimization
+- [X] Basic circuit optimization (adjacent gate cancellation)
 - [ ] Performance backends (NumPy, C/C++, Rust)
 - [ ] GPU acceleration
 

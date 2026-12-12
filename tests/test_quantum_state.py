@@ -1,9 +1,7 @@
 import numpy as np
 import pytest
 
-from qore import Qubit
-from qore import QuantumState
-from qore import X, H, CNOT, CZ, SWAP
+from qore import CNOT, CZ, H, SWAP, X, Y, Gate, Qubit, QuantumState
 
 
 @pytest.mark.parametrize("outcome", [0, 1])
@@ -59,6 +57,71 @@ def test_expectation_rejects_invalid_pauli_strings(pauli):
 def test_expectation_requires_a_string():
     with pytest.raises(TypeError):
         QuantumState(1).expectation(["X"])
+
+
+@pytest.mark.parametrize("state", [Qubit(), QuantumState(1)])
+def test_set_state_owns_and_normalizes_accepted_input(state):
+    source = np.array([1.000001, 0], dtype=np.complex128)
+    state.set_state(source)
+    assert source[0] == 1.000001
+    source[:] = 0
+    np.testing.assert_allclose(state.probabilities, [1, 0], atol=1e-14, rtol=0)
+    assert state.measure() == 0
+
+
+def test_gate_application_does_not_change_other_states_or_the_input():
+    source = np.array([1, 0], dtype=np.complex128)
+    first = QuantumState(1, source)
+    second = QuantumState(1, source)
+    first.apply_gate(X)
+    np.testing.assert_array_equal(first.state, [0, 1])
+    np.testing.assert_array_equal(second.state, [1, 0])
+    np.testing.assert_array_equal(source, [1, 0])
+
+
+def test_integer_indices_are_consistent_for_gates_and_measurements():
+    state = QuantumState(np.int64(2))
+    state.apply_gate(X, qubit=np.int64(1))
+    assert state.measure_qubit(np.int64(1)) == 1
+    with pytest.raises(TypeError):
+        state.apply_gate(X, qubit=False)
+    with pytest.raises(ValueError):
+        QuantumState(True)
+
+
+@pytest.mark.parametrize("target", [0, 1, 2])
+def test_single_qubit_gate_matches_tensor_product_on_complex_state(target):
+    vector = np.arange(8) + 1j * np.arange(8)[::-1]
+    vector /= np.linalg.norm(vector)
+    state = QuantumState(3, vector)
+    factors = [np.eye(2)] * 3
+    factors[target] = Y.matrix
+    operator = np.kron(np.kron(factors[0], factors[1]), factors[2])
+
+    state.apply_gate(Y, qubit=target)
+
+    np.testing.assert_allclose(state.state, operator @ vector, atol=1e-13)
+
+
+def test_non_adjacent_gate_respects_reversed_operand_order_and_phase():
+    # Apply Y on q2 and H on q0, with q1 as a spectator.
+    gate = Gate("YH", np.kron(Y.matrix, H.matrix))
+    vector = np.arange(8) + 1j * np.arange(8)[::-1]
+    vector /= np.linalg.norm(vector)
+    state = QuantumState(3, vector)
+
+    state.apply_gate(gate, qubits=(2, 0))
+
+    expected = np.kron(np.kron(H.matrix, np.eye(2)), Y.matrix) @ vector
+    np.testing.assert_allclose(state.state, expected, atol=1e-13)
+
+
+def test_global_phase_applies_to_every_amplitude():
+    state = QuantumState(2)
+    state.apply_gate(H)
+    before = state.state.copy()
+    state.apply_gate(Gate("phase", [[1j]]), qubits=())
+    np.testing.assert_allclose(state.state, 1j * before)
 
 
 def test_initial_state():

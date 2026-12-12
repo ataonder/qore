@@ -97,6 +97,12 @@ def test_dynamic_sample_executes_measurements_again_for_each_shot(monkeypatch):
     circuit.add_measurement(0)
     circuit.add_conditional_gate(X, qubit=1, bit=0)
     results = iter((0, 1))
+    applied = []
+    apply_gate = QuantumState.apply_gate
+
+    def record_gate(state, gate, **kwargs):
+        applied.append(gate.name)
+        apply_gate(state, gate, **kwargs)
 
     def choose(size, p):
         assert size == 2
@@ -105,7 +111,9 @@ def test_dynamic_sample_executes_measurements_again_for_each_shot(monkeypatch):
         return p.argmax()
 
     monkeypatch.setattr(np.random, "choice", choose)
+    monkeypatch.setattr(QuantumState, "apply_gate", record_gate)
     assert circuit.sample(shots=2, qubits=(1,)) == {"0": 1, "1": 1}
+    assert applied == ["H", "X"]
 
 
 def test_compose_remaps_dynamic_wires_and_preserves_classical_bits():
@@ -366,7 +374,7 @@ def test_compose_rejects_an_incompatible_circuit():
         circuit.compose(QuantumCircuit(2))
 
 
-@pytest.mark.parametrize("num_qubits", [0, -1, 1.5])
+@pytest.mark.parametrize("num_qubits", [0, -1, 1.5, True])
 def test_circuit_rejects_invalid_qubit_counts(num_qubits):
     with pytest.raises(ValueError):
         QuantumCircuit(num_qubits)
@@ -378,6 +386,7 @@ def test_circuit_rejects_invalid_qubit_counts(num_qubits):
         ("X", (0,), TypeError),
         (X, [0], TypeError),
         (X, ("0",), TypeError),
+        (X, (True,), TypeError),
         (X, (-1,), IndexError),
         (X, (2,), IndexError),
         (CNOT, (0,), ValueError),
