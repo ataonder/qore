@@ -13,6 +13,7 @@ Currently, Qore provides:
 - Multi-qubit gate application, including `CNOT`, `CZ`, `SWAP`, and `CCX` (Toffoli)
 - Computational-basis measurement with state collapse
 - Sequential gate execution and repeated measurement with `QuantumCircuit`
+- Gate noise, damping and readout errors with `NoiseModel`
 - NumPy-based state manipulation
 
 ## Installation
@@ -77,7 +78,7 @@ print(circuit.sample(shots=1000, qubits=(0,)))  # e.g. {'0': 503, '1': 497}
 
 Use `circuit.draw()` to get the diagram as a string. Gates are drawn left to right, with qubit `0` on top. `@` marks a control of `CNOT`, `CZ`, or `CCX`, and `x` marks either end of a `SWAP`. For `CCX`, pass the two controls first and the target last, for example `qubits=(1, 2, 0)`. Other multi-qubit gates use numbered labels such as `[G:0]` to show their operand order.
 
-For a circuit made of gates, `sample()` simulates the circuit once and draws independent measurements from the final probabilities. For mid-circuit measurements, it prepares the state up to the first measurement once, then runs the remaining operations independently for each shot. By default `sample()` measures every qubit and returns counts for observed bitstrings with qubit `0` on the left. `shots` defaults to `1000` and must be a positive integer.
+For a circuit made of ideal gates, `sample()` simulates the circuit once and draws independent measurements from the final probabilities. For mid-circuit measurements or gate noise, it reuses the state up to the first stochastic operation, then runs the remaining operations independently for each shot. By default `sample()` measures every qubit and returns counts for observed bitstrings with qubit `0` on the left. `shots` defaults to `1000` and must be a positive integer.
 
 Pass `qubits` to measure a subset. Select at least one qubit and provide distinct, zero-based indices. The bits follow the order you pass, so `qubits=(2, 0)` puts `q2` on the left and `q0` on the right. The probabilities of unselected qubits are summed out.
 
@@ -103,6 +104,39 @@ print(bits)  # {0: 0} or {0: 1}
 ```
 
 `run()` returns the final quantum state from one execution. `run_with_measurements()` also returns the latest values of the classical bits. Composed circuits share classical bit indices, and `compose(qubits=...)` remaps the quantum wires. Run `python -m examples.teleportation` to see the corrections and verify the recovered state by fidelity.
+
+### Noise simulation
+
+Pass a `NoiseModel` to `sample()` to draw independent noisy shots. In this example, each qubit can flip after the CNOT, so the Bell pair can also produce `01` and `10`.
+
+```python
+from qore import CNOT, H, NoiseModel, QuantumCircuit
+
+bell = QuantumCircuit(2)
+bell.add_gate(H)
+bell.add_gate(CNOT, qubits=(0, 1))
+
+noise = NoiseModel()
+noise.bit_flip(probability=0.1)
+print(bell.sample(shots=4000, noise=noise))
+```
+
+Gate channels run in registration order, independently on each operand of every executed gate. Measurements and skipped gates do not trigger gate noise. Each probability is between 0 and 1 inclusive.
+
+| Method | Effect |
+| --- | --- |
+| `bit_flip(p)` | Apply X with probability p. |
+| `phase_flip(p)` | Apply Z with probability p. |
+| `depolarizing(p)` | Apply X, Y or Z with probability p/3 each, or the identity with probability 1−p. |
+| `amplitude_damping(p)` | Relax an excited qubit to its ground state with probability p. |
+| `phase_damping(p)` | Multiply ensemble coherence by √(1−p) while preserving populations. |
+| `readout_error(p)` | Set the probability of flipping each reported bit, including classical bits used by conditional gates. |
+
+`NoiseModel(after_gate=2, qubits=(0, 1, 2))` restricts gate noise to the second operation and explicitly targets all three wires, including idle ones. Operation numbers start at 1. Readout errors apply to all measurements independently of this gate selection.
+
+`run(noise=noise)`, `run_with_measurements(noise=noise)` and `trace(noise=noise)` each simulate one random trajectory. Trace snapshots include the effects of noise. Readout errors affect reported bits while the quantum state collapses to the physical outcome.
+
+Run `python -m examples.bit_flip_code --noise` to compare the three-qubit code with the theoretical logical error rate for one round of independent bit flips after encoding.
 
 ### Circuit inspection
 

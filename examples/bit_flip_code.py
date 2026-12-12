@@ -1,6 +1,6 @@
 from argparse import ArgumentParser
 
-from qore import CCX, CNOT, QuantumCircuit
+from qore import CCX, CNOT, NoiseModel, QuantumCircuit
 
 
 def build_circuit(error_qubit: int | None = 1) -> QuantumCircuit:
@@ -36,11 +36,34 @@ def print_sweep() -> None:
         print(f"{row:<12}" + "".join(f" {rate:>8.0%}" for rate in failure_rates))
 
 
+def print_noise_comparison() -> None:
+    circuit = build_circuit(error_qubit=None)
+    shots = 4000
+    print("Three-qubit bit-flip code with one round of storage noise")
+    print(circuit)
+    print("\nAfter encoding, each qubit flips independently with probability p.")
+    print("Two or three flips cause a logical error, so P(error) = 3p²(1-p) + p³.")
+    print(f"\n{'Unencoded':>12} {'Corrected theory':>18} {'Simulated':>12} {'Errors':>12}")
+    for p in (0.0, 0.05, 0.1, 0.2, 0.5):
+        noise = NoiseModel(after_gate=2, qubits=(0, 1, 2))
+        noise.bit_flip(probability=p)
+        counts = circuit.sample(shots=shots, qubits=(0,), noise=noise)
+        errors = counts.get("1", 0)
+        expected = 3 * p**2 * (1 - p) + p**3
+        print(f"{p:>12.2%} {expected:>18.3%} {errors / shots:>12.3%} {errors:>7}/{shots}")
+
+
 def main() -> None:
     parser = ArgumentParser(description="Compare injected errors in the three-qubit bit-flip code.")
-    parser.add_argument("--sweep", action="store_true", help="try one X on each wire after every gate")
-    if parser.parse_args().sweep:
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--sweep", action="store_true", help="try one X on each wire after every gate")
+    modes.add_argument("--noise", action="store_true", help="compare independent bit flips with theory")
+    args = parser.parse_args()
+    if args.sweep:
         print_sweep()
+        return
+    if args.noise:
+        print_noise_comparison()
         return
 
     shots = 1000

@@ -6,6 +6,7 @@ import numpy as np
 from ._validation import validate_num_qubits, validate_qubit_index
 from .gate import Gate
 from .gates import CCX, CNOT, CZ, H, SWAP, X
+from .noise import NoiseModel
 from .quantum_state import QuantumState, _validate_gate_targets
 
 
@@ -83,39 +84,63 @@ class QuantumCircuit:
             raise ValueError("Classical bit index must be nonnegative.")
         return int(bit)
 
-    def run(self) -> QuantumState:
+    def _validate_noise(self, noise: NoiseModel | None) -> None:
+        if noise is None:
+            return
+        if not isinstance(noise, NoiseModel):
+            raise TypeError("noise must be a NoiseModel.")
+        if noise.qubits is not None and not self._qubit_indices(noise.qubits):
+            raise ValueError("Select at least one qubit for noise.")
+        if noise.after_gate is not None:
+            operation, _ = self._operations[self._gate_index(noise.after_gate)]
+            if isinstance(operation, _Measurement):
+                raise ValueError("Gate noise must follow a gate, not a measurement.")
+
+    def run(self, *, noise: NoiseModel | None = None) -> QuantumState:
         """Execute the circuit once from a fresh all-zero state."""
-        state, _ = self.run_with_measurements()
+        state, _ = self.run_with_measurements(noise=noise)
         return state
 
-    def run_with_measurements(self) -> tuple[QuantumState, dict[int, int]]:
+    def run_with_measurements(
+        self, *, noise: NoiseModel | None = None
+    ) -> tuple[QuantumState, dict[int, int]]:
         """Execute once and return the final state and latest classical bit values."""
+        self._validate_noise(noise)
         state = QuantumState(self.num_qubits)
         bits: dict[int, int] = {}
-        for operation, qubits in self._operations:
-            self._execute_operation(state, operation, qubits, bits)
+        for position, (operation, qubits) in enumerate(self._operations, start=1):
+            self._execute_operation(state, operation, qubits, bits, position, noise)
         return state, bits
 
     @staticmethod
     def _execute_operation(
-        state: QuantumState, operation: _Operation, qubits: tuple[int, ...], bits: dict[int, int]
+        state: QuantumState,
+        operation: _Operation,
+        qubits: tuple[int, ...],
+        bits: dict[int, int],
+        position: int,
+        noise: NoiseModel | None,
     ) -> bool:
         if isinstance(operation, _Measurement):
-            bits[operation.bit] = state.measure_qubit(qubits[0])
-        elif isinstance(operation, _ConditionalGate):
+            result = state.measure_qubit(qubits[0])
+            bits[operation.bit] = noise._report_bit(result) if noise is not None else result
+            return True
+        if isinstance(operation, _ConditionalGate):
             if bits[operation.bit] != operation.value:
                 return False
-            state.apply_gate(operation.gate, qubits=qubits)
-        else:
-            state.apply_gate(operation, qubits=qubits)
+            operation = operation.gate
+        state.apply_gate(operation, qubits=qubits)
+        if noise is not None and noise._affects_gate(position):
+            noise._apply(state, qubits)
         return True
 
-    def trace(self) -> Iterator[TraceStep]:
+    def trace(self, *, noise: NoiseModel | None = None) -> Iterator[TraceStep]:
         """Start from the all-zero state and yield a snapshot after each operation."""
+        self._validate_noise(noise)
         state = QuantumState(self.num_qubits)
         bits: dict[int, int] = {}
-        for operation, qubits in self._operations:
-            applied = self._execute_operation(state, operation, qubits, bits)
+        for position, (operation, qubits) in enumerate(self._operations, start=1):
+            applied = self._execute_operation(state, operation, qubits, bits, position, noise)
             measurement = None
             if isinstance(operation, _Measurement):
                 name = "MEASURE"
@@ -230,7 +255,8 @@ class QuantumCircuit:
         return indices
 
     def sample(
-        self, shots: int = 1000, *, qubits: Sequence[int] | None = None
+        self, shots: int = 1000, *, qubits: Sequence[int] | None = None,
+        noise: NoiseModel | None = None,
     ) -> dict[str, int]:
         """Count measurements with bits ordered as in qubits, or measure all qubits."""
         if isinstance(shots, bool) or not isinstance(shots, (int, np.integer)) or shots < 1:
@@ -243,26 +269,27 @@ class QuantumCircuit:
                 raise ValueError("Select at least one qubit to measure.")
             width = len(qubits)
 
-        # All shots share the state immediately before the first measurement.
+        # Reuse only the deterministic prefix. Each shot needs its own noise draws.
+        self._validate_noise(noise)
         state = QuantumState(self.num_qubits)
-        for position, (operation, targets) in enumerate(self._operations):
-            if not isinstance(operation, Gate):
+        for position, (operation, targets) in enumerate(self._operations, start=1):
+            if not isinstance(operation, Gate) or (noise is not None and noise._affects_gate(position)):
                 break
             state.apply_gate(operation, qubits=targets)
         else:
-            probabilities = self._sample_probabilities(state, qubits)
+            probabilities = self._sample_probabilities(state, qubits, noise)
             counts = np.random.multinomial(shots, probabilities)
             return self._format_counts(counts, width)
 
         prepared = state.state.copy()
-        remaining = self._operations[position:]
+        remaining = self._operations[position - 1:]
         counts = np.zeros(2 ** width, dtype=int)
         for _ in range(shots):
             state.state[:] = prepared
             bits = {}
-            for operation, targets in remaining:
-                self._execute_operation(state, operation, targets, bits)
-            probabilities = self._sample_probabilities(state, qubits)
+            for number, (operation, targets) in enumerate(remaining, start=position):
+                self._execute_operation(state, operation, targets, bits, number, noise)
+            probabilities = self._sample_probabilities(state, qubits, noise)
             result = np.random.choice(len(probabilities), p=probabilities)
             counts[result] += 1
         return self._format_counts(counts, width)
@@ -276,7 +303,7 @@ class QuantumCircuit:
         }
 
     def _sample_probabilities(
-        self, state: QuantumState, qubits: tuple[int, ...] | None
+        self, state: QuantumState, qubits: tuple[int, ...] | None, noise: NoiseModel | None
     ) -> np.ndarray:
         probabilities = state.probabilities
         if qubits is not None:
@@ -285,6 +312,8 @@ class QuantumCircuit:
             tensor = probabilities.reshape((2,) * self.num_qubits)
             ordered = tensor.transpose(qubits + unmeasured)
             probabilities = ordered.sum(axis=tuple(range(len(qubits), self.num_qubits))).ravel()
+        if noise is not None:
+            probabilities = noise._readout_probabilities(probabilities)
         return probabilities / probabilities.sum()
 
     def draw(self) -> str:
